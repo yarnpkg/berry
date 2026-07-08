@@ -166,6 +166,15 @@ describe(`NpmSemverResolver`, () => {
 
       expect(pkg.dependencies.has(nodeGypIdent.identHash)).toEqual(true);
     });
+
+    it(`should inject node-gyp when an install script delegates to another script using it`, async () => {
+      const pkg = await resolveWithScripts(`delegating-install-script`, {
+        build: `node-gyp rebuild`,
+        install: `yarn build`,
+      });
+
+      expect(pkg.dependencies.has(nodeGypIdent.identHash)).toEqual(true);
+    });
   });
 
   describe(`selectMatchingVersions`, () => {
