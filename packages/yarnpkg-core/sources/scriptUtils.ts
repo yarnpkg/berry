@@ -38,6 +38,9 @@ interface PackageManagerSelection {
 }
 
 async function makePathWrapper(location: PortablePath, name: Filename, argv0: NativePath, args: Array<string> = []) {
+  if (!Manifest.isValidBinName(name))
+    throw new Error(`Assertion failed: Invalid binary name (${name})`);
+
   if (process.platform === `win32`) {
     // https://github.com/microsoft/terminal/issues/217#issuecomment-737594785
     const cmdScript = `@goto #_undefined_# 2>NUL || @title %COMSPEC% & @setlocal & @"${argv0}" ${args.map(arg => `"${arg.replace(`"`, `""`)}"`).join(` `)} %*`;
@@ -711,6 +714,11 @@ export async function getPackageAccessibleBinaries(locator: Locator, {project}: 
     const {dependency, packageLocation} = candidate;
 
     for (const [name, target] of dependency.bin) {
+      // The bin names are already validated when loading manifests, but the
+      // package data may come from elsewhere (install state, plugins, ...)
+      if (!Manifest.isValidBinName(name))
+        continue;
+
       const binaryPath = ppath.resolve(packageLocation, target);
       binaries.set(name, [dependency, npath.fromPortablePath(binaryPath), isNodeScript(binaryPath)]);
     }

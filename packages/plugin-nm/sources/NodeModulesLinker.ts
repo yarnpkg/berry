@@ -1517,6 +1517,11 @@ async function persistBinSymlinks(previousBinSymlinks: BinSymlinkMap, binSymlink
     const prevSymlinks = previousBinSymlinks.get(location) || new Map();
     await xfs.mkdirPromise(binDir, {recursive: true});
     for (const name of prevSymlinks.keys()) {
+      // The names come from the install state, which may have been written by
+      // a release that didn't validate them yet
+      if (!Manifest.isValidBinName(name))
+        continue;
+
       if (!symlinks.has(name)) {
         // Remove outdated symlinks
         await xfs.removePromise(ppath.join(binDir, name));
@@ -1527,6 +1532,9 @@ async function persistBinSymlinks(previousBinSymlinks: BinSymlinkMap, binSymlink
     }
 
     for (const [name, target] of symlinks) {
+      if (!Manifest.isValidBinName(name))
+        throw new Error(`Assertion failed: Invalid binary name (${name})`);
+
       const prevTarget = prevSymlinks.get(name);
       const symlinkPath = ppath.join(binDir, name);
       // Skip unchanged .bin symlinks

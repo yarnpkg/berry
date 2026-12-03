@@ -125,6 +125,17 @@ export class Manifest {
     return manifest;
   }
 
+  /**
+   * Returns whether the given name can be used for a binary. Linkers write
+   * binaries as files named after them (for instance
+   * `node_modules/.bin/<name>`), so the name must be a plain filename.
+   *
+   * @param name The name of the binary
+   */
+  static isValidBinName(name: string) {
+    return structUtils.isValidIdentPart(name) && !name.includes(`:`);
+  }
+
   static fromText(text: string) {
     const manifest = new Manifest();
     manifest.loadFromText(text);
@@ -282,7 +293,11 @@ export class Manifest {
       if (data.bin.trim() === ``) {
         errors.push(new Error(`Invalid bin field`));
       } else if (this.name !== null) {
-        this.bin.set(this.name.name, normalizeSlashes(data.bin));
+        if (Manifest.isValidBinName(this.name.name)) {
+          this.bin.set(this.name.name, normalizeSlashes(data.bin));
+        } else {
+          errors.push(new Error(`Invalid bin name '${this.name.name}'`));
+        }
       } else {
         errors.push(new Error(`String bin field, but no attached package name`));
       }
@@ -307,7 +322,15 @@ export class Manifest {
         //     "@yarnpkg/doctor": "index.js"
         //   }
         // }
-        const binaryIdent = structUtils.parseIdent(key);
+        const binaryIdent = structUtils.tryParseIdent(key);
+
+        // Linkers write the binaries as files named after them, so names
+        // that aren't plain filenames (`..`, `foo\bar`, ...) are rejected
+        if (binaryIdent === null || !Manifest.isValidBinName(binaryIdent.name)) {
+          errors.push(new Error(`Invalid bin name '${key}'`));
+          continue;
+        }
+
         this.bin.set(binaryIdent.name, normalizeSlashes(value));
       }
     }
