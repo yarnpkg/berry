@@ -328,18 +328,54 @@ function getMetadataFolder(configuration: Configuration) {
   return ppath.join(configuration.get(`globalFolder`), `metadata/npm`);
 }
 
+function getOrigin(url: string) {
+  let origin: string;
+  try {
+    ({origin} = new URL(url));
+  } catch {
+    return null;
+  }
+
+  // The yarnpkg and npmjs registries are interchangeable
+  return origin === `https://registry.npmjs.org`
+    ? `https://registry.yarnpkg.com`
+    : origin;
+}
+
+async function getAuthenticationHeaderForUrl(url: string, {registry, authType, allowOidc, configuration, ident}: {registry: string, authType?: AuthType, allowOidc?: boolean, configuration: Configuration, ident: RegistryOptions[`ident`]}) {
+  const origin = getOrigin(url);
+  if (origin === null)
+    return null;
+
+  if (origin === getOrigin(registry))
+    return await getAuthenticationHeader(registry, {authType, allowOidc, configuration, ident});
+
+  // Absolute urls (such as archive urls, which come from the registry metadata
+  // or from the lockfile) may point to any host. The credentials configured for
+  // the registry (or the scope) must not be sent there; only the ones explicitly
+  // configured for that origin are.
+  if (npmConfigUtils.getRegistryConfiguration(origin, {configuration}) === null)
+    return null;
+
+  return await getAuthenticationHeader(origin, {authType, configuration, ident: undefined});
+}
+
 export async function get(path: string, {configuration, headers, ident, authType, allowOidc, registry, ...rest}: Options) {
   registry = normalizeRegistry(configuration, {ident, registry});
 
   if (ident && ident.scope && typeof authType === `undefined`)
     authType = AuthType.BEST_EFFORT;
 
-  const auth = await getAuthenticationHeader(registry, {authType, allowOidc, configuration, ident});
+  const url = path.charAt(0) === `/`
+    ? `${registry}${path}`
+    : path;
+
+  const auth = await getAuthenticationHeaderForUrl(url, {registry, authType, allowOidc, configuration, ident});
   if (auth)
     headers = {...headers, authorization: auth};
 
   try {
-    return await httpUtils.get(path.charAt(0) === `/` ? `${registry}${path}` : path, {configuration, headers, ...rest});
+    return await httpUtils.get(url, {configuration, headers, ...rest});
   } catch (error) {
     await handleInvalidAuthenticationError(error, {registry, configuration, headers});
 
