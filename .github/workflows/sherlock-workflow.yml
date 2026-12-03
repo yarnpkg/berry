@@ -1,0 +1,10 @@
+on:
+  workflow_dispatch:
+
+name: Debuggable Container
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
