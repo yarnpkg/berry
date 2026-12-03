@@ -165,6 +165,84 @@ describe(`Features`, () => {
             }
           }),
         );
+
+        test(
+          `it should only expose the binaries whose paths are within the package`,
+          makeTemporaryEnv({
+            dependencies: {[`unsafe-bin-paths`]: `1.0.0`},
+          }, {
+            nodeLinker,
+          }, async ({path, run}) => {
+            // The package has bins pointing to this file through `../`
+            const victimPath = ppath.join(path, `victim.js`);
+            await xfs.writeFilePromise(victimPath, `console.log('victim');\n`, {mode: 0o644});
+
+            await run(`install`);
+
+            const {stdout} = await run(`bin`, `--json`);
+            const binaries = stdout.trim().split(`\n`).map(line => JSON.parse(line).name);
+            expect(binaries).toEqual([`unsafe-bin-paths`]);
+
+            await expect(run(`unsafe-bin-paths`)).resolves.toMatchObject({
+              stdout: `unsafe-bin-paths\n`,
+            });
+
+            // The node-modules linker makes the bins executable
+            if (process.platform !== `win32`)
+              expect((await xfs.statPromise(victimPath)).mode & 0o111).toEqual(0);
+
+            if (nodeLinker === `node-modules`) {
+              const binEntries = await xfs.readdirPromise(ppath.join(path, Filename.nodeModules, `.bin` as Filename));
+              expect(binEntries.filter(entry => !entry.endsWith(`.cmd`))).toEqual([`unsafe-bin-paths`]);
+            }
+          }),
+        );
+
+        // PnP keeps the packages in their archives, where symlinks can't lead
+        // outside of the package
+        const testWithSymlinks = process.platform !== `win32` && nodeLinker !== `pnp`
+          ? test
+          : test.skip;
+
+        testWithSymlinks(
+          `it shouldn't expose the binaries that are symlinks leading outside of the package`,
+          makeTemporaryEnv({
+            dependencies: {[`symlink-bin`]: `file:./symlink-bin`},
+          }, {
+            nodeLinker,
+          }, async ({path, run}) => {
+            const victimPath = ppath.join(path, `victim.js`);
+            await xfs.writeFilePromise(victimPath, `console.log('victim');\n`, {mode: 0o644});
+
+            const packagePath = ppath.join(path, `symlink-bin`);
+            await xfs.mkdirPromise(packagePath);
+            await xfs.writeJsonPromise(ppath.join(packagePath, Filename.manifest), {
+              name: `symlink-bin`,
+              version: `1.0.0`,
+              bin: {
+                [`symlink-bin`]: `./cli.js`,
+                [`symlink-bin-valid`]: `./valid.js`,
+              },
+            });
+
+            await xfs.symlinkPromise(victimPath, ppath.join(packagePath, `cli.js`));
+            await xfs.writeFilePromise(ppath.join(packagePath, `valid.js`), `console.log('valid');\n`);
+
+            await run(`install`);
+
+            const {stdout} = await run(`bin`, `--json`);
+            const binaries = stdout.trim().split(`\n`).map(line => JSON.parse(line).name);
+            expect(binaries).toEqual([`symlink-bin-valid`]);
+
+            // The node-modules linker makes the bins executable
+            if (nodeLinker === `node-modules`) {
+              expect((await xfs.statPromise(victimPath)).mode & 0o111).toEqual(0);
+
+              const binEntries = await xfs.readdirPromise(ppath.join(path, Filename.nodeModules, `.bin` as Filename));
+              expect(binEntries).toEqual([`symlink-bin-valid`]);
+            }
+          }),
+        );
       });
     }
   });

@@ -1063,11 +1063,21 @@ async function createBinSymlinkMap(installState: NodeModulesLocatorMap, location
 
     const bin = new Map();
     if (manifest) {
+      let realLocation: PortablePath | null = null;
+
       for (const [name, value] of manifest.bin) {
         const target = ppath.join(locations[0], value);
-        if (value !== `` && xfs.existsSync(target)) {
-          bin.set(name, value);
-        }
+        if (value === `` || !xfs.existsSync(target))
+          continue;
+
+        // The binaries must be files of the package, otherwise we'd link (and
+        // make executable) files from elsewhere; this also catches the paths
+        // going through symlinks shipped with the package
+        realLocation ??= await xfs.realpathPromise(locations[0]);
+        if (ppath.contains(realLocation, await xfs.realpathPromise(target)) === null)
+          continue;
+
+        bin.set(name, value);
       }
     }
 

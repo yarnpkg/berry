@@ -293,10 +293,13 @@ export class Manifest {
       if (data.bin.trim() === ``) {
         errors.push(new Error(`Invalid bin field`));
       } else if (this.name !== null) {
-        if (Manifest.isValidBinName(this.name.name)) {
-          this.bin.set(this.name.name, normalizeSlashes(data.bin));
-        } else {
+        const binPath = normalizeSlashes(data.bin);
+        if (!Manifest.isValidBinName(this.name.name)) {
           errors.push(new Error(`Invalid bin name '${this.name.name}'`));
+        } else if (!isValidBinPath(binPath)) {
+          errors.push(new Error(`Invalid bin path for '${this.name.name}'`));
+        } else {
+          this.bin.set(this.name.name, binPath);
         }
       } else {
         errors.push(new Error(`String bin field, but no attached package name`));
@@ -331,7 +334,13 @@ export class Manifest {
           continue;
         }
 
-        this.bin.set(binaryIdent.name, normalizeSlashes(value));
+        const binPath = normalizeSlashes(value);
+        if (!isValidBinPath(binPath)) {
+          errors.push(new Error(`Invalid bin path for '${key}'`));
+          continue;
+        }
+
+        this.bin.set(binaryIdent.name, binPath);
       }
     }
 
@@ -1010,6 +1019,15 @@ function stripBOM(content: string) {
   } else {
     return content;
   }
+}
+
+/**
+ * Binaries must be files of the package, so their path can't be absolute or
+ * lead outside of the package folder (`../../file`).
+ */
+function isValidBinPath(path: PortablePath) {
+  const normalizedPath = ppath.normalize(path);
+  return !ppath.isAbsolute(normalizedPath) && normalizedPath !== `..` && !normalizedPath.startsWith(`../`);
 }
 
 function normalizeSlashes(str: string) {

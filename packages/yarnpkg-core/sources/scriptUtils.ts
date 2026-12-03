@@ -713,18 +713,41 @@ export async function getPackageAccessibleBinaries(locator: Locator, {project}: 
 
     const {dependency, packageLocation} = candidate;
 
+    // Only set when the package is on the disk (rather than in an archive)
+    const realPackageLocation = await tryRealpath(packageLocation);
+
     for (const [name, target] of dependency.bin) {
       // The bin names are already validated when loading manifests, but the
       // package data may come from elsewhere (install state, plugins, ...)
       if (!Manifest.isValidBinName(name))
         continue;
 
+      // The binaries must be files of the package
       const binaryPath = ppath.resolve(packageLocation, target);
+      if (ppath.contains(packageLocation, binaryPath) === null)
+        continue;
+
+      // Including when the package ships symlinks pointing elsewhere
+      if (realPackageLocation !== null) {
+        const realBinaryPath = await tryRealpath(binaryPath);
+        if (realBinaryPath !== null && ppath.contains(realPackageLocation, realBinaryPath) === null) {
+          continue;
+        }
+      }
+
       binaries.set(name, [dependency, npath.fromPortablePath(binaryPath), isNodeScript(binaryPath)]);
     }
   }
 
   return binaries;
+}
+
+async function tryRealpath(path: PortablePath) {
+  try {
+    return await xfs.realpathPromise(path);
+  } catch {
+    return null;
+  }
 }
 
 /**
