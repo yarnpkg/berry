@@ -56,6 +56,81 @@ describe(`Manifest`, () => {
     });
   });
 
+  describe(`bin`, () => {
+    it(`should strip the scope from scoped bin names`, () => {
+      const manifest = Manifest.fromText(`{ "name": "@scope/name", "bin": { "@scope/name": "./bin.js" } }`);
+      expect([...manifest.bin]).toEqual([[`name`, `./bin.js`]]);
+      expect(manifest.errors).toEqual([]);
+    });
+
+    it.each([
+      [`.`],
+      [`..`],
+      [`foo\\bar`],
+      [`..\\..\\foo`],
+      [`@scope\\..\\..\\pwn/foo`],
+      [`@scope/..`],
+      [`foo:bar`],
+      [`foo/bar/baz`],
+      [`foo@1.0.0`],
+    ])(`should ignore the bin entries named %j`, name => {
+      const manifest = Manifest.fromText(JSON.stringify({name: `name`, bin: {[name]: `./bin.js`, valid: `./bin.js`}}));
+      expect([...manifest.bin.keys()]).toEqual([`valid`]);
+      expect(manifest.errors.map(error => error.message)).toEqual([`Invalid bin name '${name}'`]);
+    });
+
+    it.each([
+      [`../bin.js`],
+      [`./lib/../../bin.js`],
+      [`..`],
+      [`..\\bin.js`],
+      [`/bin.js`],
+      [`\\\\server\\share\\bin.js`],
+    ])(`should ignore the bin entries whose path is %j`, path => {
+      const manifest = Manifest.fromText(JSON.stringify({name: `name`, bin: {invalid: path, valid: `./bin.js`}}));
+      expect([...manifest.bin.keys()]).toEqual([`valid`]);
+      expect(manifest.errors.map(error => error.message)).toEqual([`Invalid bin path for 'invalid'`]);
+    });
+
+    it(`should ignore a string bin whose path leads outside of the package`, () => {
+      const manifest = Manifest.fromText(`{ "name": "name", "bin": "../bin.js" }`);
+      expect(manifest.bin.size).toEqual(0);
+      expect(manifest.errors.map(error => error.message)).toEqual([`Invalid bin path for 'name'`]);
+    });
+
+    it.each([
+      [`./bin.js`],
+      [`bin.js`],
+      [`./lib/../bin.js`],
+      [`..bin.js`],
+      [`lib/..bin/bin.js`],
+    ])(`should accept the bin entries whose path is %j`, path => {
+      const manifest = Manifest.fromText(JSON.stringify({name: `name`, bin: {valid: path}}));
+      expect([...manifest.bin.keys()]).toEqual([`valid`]);
+      expect(manifest.errors).toEqual([]);
+    });
+
+    it(`should ignore a string bin if the package name isn't a valid bin name`, () => {
+      const manifest = Manifest.fromText(`{ "name": "@scope/foo:bar", "bin": "./bin.js" }`);
+      expect(manifest.bin.size).toEqual(0);
+      expect(manifest.errors.map(error => error.message)).toEqual([`Invalid bin name 'foo:bar'`]);
+    });
+  });
+
+  describe(`dependencies`, () => {
+    it.each([
+      [`.`],
+      [`..`],
+      [`foo\\bar`],
+      [`@scope/..`],
+      [`@..\\../foo`],
+    ])(`should ignore the dependencies named %j`, name => {
+      const manifest = Manifest.fromText(JSON.stringify({dependencies: {[name]: `1.0.0`, valid: `1.0.0`}}));
+      expect([...manifest.dependencies.values()].map(descriptor => descriptor.name)).toEqual([`valid`]);
+      expect(manifest.errors.map(error => error.message)).toEqual([`Parsing failed for the dependency name '${name}'`]);
+    });
+  });
+
   describe(`publishConfig`, () => {
     it(`should parse provenance field when set to true`, () => {
       const manifest = Manifest.fromText(`{ "publishConfig": { "provenance": true } }`);
