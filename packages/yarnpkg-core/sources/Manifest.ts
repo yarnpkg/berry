@@ -334,7 +334,7 @@ export class Manifest {
 
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -355,7 +355,7 @@ export class Manifest {
 
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -371,7 +371,7 @@ export class Manifest {
       for (let [name, range] of Object.entries(data.peerDependencies)) {
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -598,7 +598,7 @@ export class Manifest {
 
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -969,6 +969,19 @@ export class Manifest {
 
     return data;
   }
+}
+
+function parseDependencyIdent(name: string) {
+  const ident = structUtils.parseIdent(name);
+
+  // Linkers install dependencies in folders named after them, next to the
+  // files and folders they use for their own purposes (`node_modules/.bin`,
+  // `node_modules/.store`, ...). Those all start with a dot, and npm doesn't
+  // allow package names starting with a dot, so we reject them.
+  if (ident.scope === null && ident.name.startsWith(`.`))
+    throw new Error(`Invalid dependency name (${name})`);
+
+  return ident;
 }
 
 function getIndent(content: string) {
