@@ -123,16 +123,37 @@ export class NpmSemverResolver implements Resolver {
     if (range === null)
       throw new Error(`Expected a valid range, got ${descriptor.range.slice(PROTOCOL.length)}`);
 
-    const candidates = miscUtils.mapAndFilter(locators, locator => {
+    const candidates: Array<{locator: Locator, version: semverUtils.SemVer}> = [];
+
+    for (const locator of locators) {
       if (locator.identHash !== descriptor.identHash)
-        return miscUtils.mapAndFilter.skip;
+        continue;
 
       const parsedRange = structUtils.tryParseRange(locator.reference, {requireProtocol: PROTOCOL});
       if (!parsedRange)
-        return miscUtils.mapAndFilter.skip;
+        continue;
 
-      return {locator, version: new semverUtils.SemVer(parsedRange.selector)};
-    });
+      // The archive url is where the package will be fetched from, so a locator
+      // bound to one only satisfies the descriptor if it's the url the registry
+      // serves for this version. Otherwise a lockfile could pass the
+      // `--check-resolutions` check while pointing the fetch anywhere.
+      if (parsedRange.params?.__archiveUrl) {
+        const registryData = await npmHttpUtils.getPackageMetadata(locator, {
+          cache: opts.fetchOptions?.cache,
+          project: opts.project,
+          version: parsedRange.selector,
+        });
+
+        if (!Object.hasOwn(registryData.versions, parsedRange.selector))
+          continue;
+
+        if (registryData.versions[parsedRange.selector].dist?.tarball !== parsedRange.params.__archiveUrl) {
+          continue;
+        }
+      }
+
+      candidates.push({locator, version: new semverUtils.SemVer(parsedRange.selector)});
+    }
 
     // Route the candidate selection through the same helper as `getCandidates`
     // so the `*`-only-prerelease case (see issue #6469) resolves consistently
