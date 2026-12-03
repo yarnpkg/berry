@@ -1,4 +1,5 @@
-import {Manifest} from '../sources/Manifest';
+import {Manifest}       from '../sources/Manifest';
+import * as structUtils from '../sources/structUtils';
 
 describe(`Manifest`, () => {
   it(`should handle byte order mark character`, async () => {
@@ -145,6 +146,35 @@ describe(`Manifest`, () => {
     it(`should ignore non-boolean provenance values`, () => {
       const manifest = Manifest.fromText(`{ "publishConfig": { "provenance": "true" } }`);
       expect(manifest.publishConfig?.provenance).toBeUndefined();
+    });
+  });
+
+  describe(`dependency names`, () => {
+    it.each([
+      [`dependencies`],
+      [`devDependencies`],
+      [`peerDependencies`],
+      [`optionalDependencies`],
+    ])(`should ignore the %s whose name starts with a dot`, field => {
+      const manifest = Manifest.fromText(JSON.stringify({[field]: {[`.bin`]: `1.0.0`, [`.store`]: `1.0.0`, valid: `1.0.0`}}));
+
+      const dependencies = field === `peerDependencies`
+        ? manifest.peerDependencies
+        : field === `devDependencies`
+          ? manifest.devDependencies
+          : manifest.dependencies;
+
+      expect([...dependencies.values()].map(descriptor => descriptor.name)).toEqual([`valid`]);
+      expect(manifest.errors.map(error => error.message)).toEqual([
+        `Parsing failed for the dependency name '.bin'`,
+        `Parsing failed for the dependency name '.store'`,
+      ]);
+    });
+
+    it(`should accept scoped dependencies whose name starts with a dot`, () => {
+      const manifest = Manifest.fromText(JSON.stringify({dependencies: {[`@scope/.foo`]: `1.0.0`, [`foo.`]: `1.0.0`}}));
+      expect([...manifest.dependencies.values()].map(descriptor => structUtils.stringifyIdent(descriptor))).toEqual([`@scope/.foo`, `foo.`]);
+      expect(manifest.errors).toEqual([]);
     });
   });
 });
