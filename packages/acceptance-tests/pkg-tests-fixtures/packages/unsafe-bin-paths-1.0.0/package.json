@@ -1,0 +1,11 @@
+{
+    "name": "unsafe-bin-paths",
+    "version": "1.0.0",
+    "bin": {
+        "unsafe-bin-paths": "./cli.js",
+        "unsafe-bin-paths-parent": "../../victim.js",
+        "unsafe-bin-paths-nested": "./lib/../../../victim.js",
+        "unsafe-bin-paths-backslash": "..\\..\\victim.js",
+        "unsafe-bin-paths-absolute": "/victim.js"
+    }
+}

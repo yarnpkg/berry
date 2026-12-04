@@ -234,6 +234,14 @@ const RELEASE_DATE_PACKAGES: Record<string, Record<string, number | string>> = {
     "1.1.1": new Date().toISOString(),
     "1.1.2": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
   },
+  // The `next` and `beta` dist-tags point to versions that were just published
+  "release-date-tags": {
+    "1.0.0": new Date(new Date().getTime() - /* 10 days */ 1000 * 60 * 60 * 24 * 10).toISOString(),
+    "1.1.0": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
+    "1.2.0": new Date().toISOString(),
+    "2.0.0-beta.1": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
+    "2.0.0-beta.2": new Date().toISOString(),
+  },
 };
 
 export const validLogins = {
@@ -370,6 +378,7 @@ export const getPackageArchiveHash = async (
 export const getPackageHttpArchivePath = async (
   name: string,
   version: string,
+  {type = `http`}: {type?: `http` | `https`} = {},
 ): Promise<string> => {
   const packageEntry = await getPackageEntry(name);
   if (!packageEntry)
@@ -381,7 +390,8 @@ export const getPackageHttpArchivePath = async (
 
   const localName = name.replace(/^@[^/]+\//, ``);
 
-  const serverUrl = await startPackageServer();
+  // Like real registries, each server serves the archives from its own origin
+  const serverUrl = await startPackageServer({type});
   const archiveUrl = `${serverUrl}/${name}/-/${localName}-${version}.tgz`;
 
   return archiveUrl;
@@ -493,8 +503,8 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
                   dist: {
                     shasum: await getPackageArchiveHash(name, version),
                     tarball: (localName === `unconventional-tarball` || localName === `private-unconventional-tarball`)
-                      ? (await getPackageHttpArchivePath(name, version)).replace(`/-/`, `/tralala/`)
-                      : await getPackageHttpArchivePath(name, version),
+                      ? (await getPackageHttpArchivePath(name, version, {type})).replace(`/-/`, `/tralala/`)
+                      : await getPackageHttpArchivePath(name, version, {type}),
                   },
                 }),
               };
@@ -544,8 +554,8 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
         dist: {
           shasum: await getPackageArchiveHash(name, version),
           tarball: (localName === `unconventional-tarball` || localName === `private-unconventional-tarball`)
-            ? (await getPackageHttpArchivePath(name, version)).replace(`/-/`, `/tralala/`)
-            : await getPackageHttpArchivePath(name, version),
+            ? (await getPackageHttpArchivePath(name, version, {type})).replace(`/-/`, `/tralala/`)
+            : await getPackageHttpArchivePath(name, version, {type}),
         },
       }));
 

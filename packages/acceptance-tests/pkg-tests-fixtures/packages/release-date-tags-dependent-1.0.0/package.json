@@ -1,0 +1,7 @@
+{
+    "name": "release-date-tags-dependent",
+    "version": "1.0.0",
+    "dependencies": {
+        "release-date-tags": "next"
+    }
+}
