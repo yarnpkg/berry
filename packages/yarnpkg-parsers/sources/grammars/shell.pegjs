@@ -43,7 +43,11 @@ Command
   / S* envs:VariableAssignment+ S* { return { type: `envs`, envs } }
 
 CommandString
-  = S* args:ValueArgument+ S* { return args }
+  = leading:S? args:ValueArgument+ trailing:S? {
+    // Empty arguments keep the surrounding whitespace, since it acts as a word separator once expanded
+    const separator = { type: `argument`, segments: [] };
+    return [].concat(leading ? [separator] : [], args, trailing ? [separator] : []);
+  }
 
 Argument
   = S* arg:RedirectArgument { return arg }

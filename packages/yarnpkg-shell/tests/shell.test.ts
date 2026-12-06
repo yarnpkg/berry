@@ -768,6 +768,56 @@ describe(`Shell`, () => {
         });
       });
 
+      it(`should keep the whitespace around default and alternative values`, async () => {
+        await expectResult(bufferResult(
+          `FOO=hi && echo \${FOO:+hello }world`,
+        ), {
+          stdout: `hello world\n`,
+        });
+
+        await expectResult(bufferResult(
+          `FOO=hi && echo hello\${FOO:+ world}`,
+        ), {
+          stdout: `hello world\n`,
+        });
+
+        await expectResult(bufferResult(
+          `FOO=hi && echo "[\${FOO:+ hello }]"`,
+        ), {
+          stdout: `[ hello ]\n`,
+        });
+
+        await expectResult(bufferResult(
+          `echo \${DOESNT_EXIST:-hello }world`,
+        ), {
+          stdout: `hello world\n`,
+        });
+
+        await expectResult(bufferResult(
+          `echo "[\${DOESNT_EXIST:- hello }]"`,
+        ), {
+          stdout: `[ hello ]\n`,
+        });
+      });
+
+      it(`should split unquoted variables on their leading and trailing whitespace`, async () => {
+        await expectResult(bufferResult(
+          `echo a\${FOO}b`,
+          [],
+          {env: {FOO: ` hello `}},
+        ), {
+          stdout: `a hello b\n`,
+        });
+
+        await expectResult(bufferResult(
+          `echo a\${FOO}b`,
+          [],
+          {env: {FOO: ` `}},
+        ), {
+          stdout: `a b\n`,
+        });
+      });
+
       it(`should support alternative default arguments`, async () => {
         await expectResult(bufferResult(
           `echo "foo\${FOOBAR:+}bar"`,
