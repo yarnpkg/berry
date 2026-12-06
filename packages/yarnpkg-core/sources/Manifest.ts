@@ -126,6 +126,17 @@ export class Manifest {
     return manifest;
   }
 
+  /**
+   * Returns whether the given name can be used for a binary. Linkers write
+   * binaries as files named after them (for instance
+   * `node_modules/.bin/<name>`), so the name must be a plain filename.
+   *
+   * @param name The name of the binary
+   */
+  static isValidBinName(name: string) {
+    return structUtils.isValidIdentPart(name) && !name.includes(`:`);
+  }
+
   static fromText(text: string) {
     const manifest = new Manifest();
     manifest.loadFromText(text);
@@ -283,7 +294,14 @@ export class Manifest {
       if (data.bin.trim() === ``) {
         errors.push(new Error(`Invalid bin field`));
       } else if (this.name !== null) {
-        this.bin.set(this.name.name, normalizeSlashes(data.bin));
+        const binPath = normalizeSlashes(data.bin);
+        if (!Manifest.isValidBinName(this.name.name)) {
+          errors.push(new Error(`Invalid bin name '${this.name.name}'`));
+        } else if (!isValidBinPath(binPath)) {
+          errors.push(new Error(`Invalid bin path for '${this.name.name}'`));
+        } else {
+          this.bin.set(this.name.name, binPath);
+        }
       } else {
         errors.push(new Error(`String bin field, but no attached package name`));
       }
@@ -308,8 +326,22 @@ export class Manifest {
         //     "@yarnpkg/doctor": "index.js"
         //   }
         // }
-        const binaryIdent = structUtils.parseIdent(key);
-        this.bin.set(binaryIdent.name, normalizeSlashes(value));
+        const binaryIdent = structUtils.tryParseIdent(key);
+
+        // Linkers write the binaries as files named after them, so names
+        // that aren't plain filenames (`..`, `foo\bar`, ...) are rejected
+        if (binaryIdent === null || !Manifest.isValidBinName(binaryIdent.name)) {
+          errors.push(new Error(`Invalid bin name '${key}'`));
+          continue;
+        }
+
+        const binPath = normalizeSlashes(value);
+        if (!isValidBinPath(binPath)) {
+          errors.push(new Error(`Invalid bin path for '${key}'`));
+          continue;
+        }
+
+        this.bin.set(binaryIdent.name, binPath);
       }
     }
 
@@ -335,7 +367,7 @@ export class Manifest {
 
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -356,7 +388,7 @@ export class Manifest {
 
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -372,7 +404,7 @@ export class Manifest {
       for (let [name, range] of Object.entries(data.peerDependencies)) {
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -599,7 +631,7 @@ export class Manifest {
 
         let ident;
         try {
-          ident = structUtils.parseIdent(name);
+          ident = parseDependencyIdent(name);
         } catch {
           errors.push(new Error(`Parsing failed for the dependency name '${name}'`));
           continue;
@@ -977,6 +1009,19 @@ export class Manifest {
   }
 }
 
+function parseDependencyIdent(name: string) {
+  const ident = structUtils.parseIdent(name);
+
+  // Linkers install dependencies in folders named after them, next to the
+  // files and folders they use for their own purposes (`node_modules/.bin`,
+  // `node_modules/.store`, ...). Those all start with a dot, and npm doesn't
+  // allow package names starting with a dot, so we reject them.
+  if (ident.scope === null && ident.name.startsWith(`.`))
+    throw new Error(`Invalid dependency name (${name})`);
+
+  return ident;
+}
+
 function getIndent(content: string) {
   const indentMatch = content.match(/^[ \t]+/m);
 
@@ -993,6 +1038,15 @@ function stripBOM(content: string) {
   } else {
     return content;
   }
+}
+
+/**
+ * Binaries must be files of the package, so their path can't be absolute or
+ * lead outside of the package folder (`../../file`).
+ */
+function isValidBinPath(path: PortablePath) {
+  const normalizedPath = ppath.normalize(path);
+  return !ppath.isAbsolute(normalizedPath) && normalizedPath !== `..` && !normalizedPath.startsWith(`../`);
 }
 
 function normalizeSlashes(str: string) {

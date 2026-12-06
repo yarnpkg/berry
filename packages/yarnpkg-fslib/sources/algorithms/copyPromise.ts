@@ -106,7 +106,9 @@ async function copyImpl<P1 extends Path, P2 extends Path>(prelayout: Operations,
       updated = true;
     }
 
-    if (destinationStat === null || (destinationStat.mode & 0o777) !== (sourceStat.mode & 0o777)) {
+    // Symlinks don't have permissions of their own; chmod would follow them
+    // and change the permissions of their target, which can be any file
+    if (!sourceStat.isSymbolicLink() && (destinationStat === null || (destinationStat.mode & 0o777) !== (sourceStat.mode & 0o777))) {
       postlayout.push(() => destinationFs.chmodPromise(destination, sourceStat.mode & 0o777));
       updated = true;
     }
