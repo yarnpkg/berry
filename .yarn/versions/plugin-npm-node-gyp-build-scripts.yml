@@ -1,8 +1,8 @@
 releases:
+  "@yarnpkg/cli": patch
   "@yarnpkg/plugin-npm": patch
 
 declined:
-  - "@yarnpkg/cli"
   - "@yarnpkg/core"
   - "@yarnpkg/plugin-compat"
   - "@yarnpkg/plugin-npm-cli"
