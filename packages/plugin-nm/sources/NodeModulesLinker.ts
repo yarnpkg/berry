@@ -731,16 +731,20 @@ const symlinkPromise = async (srcPath: PortablePath, dstPath: PortablePath, wind
   await xfs.symlinkPromise(ppath.relative(ppath.dirname(dstPath), srcPath), dstPath);
 };
 
-async function atomicFileWrite(tmpDir: PortablePath, dstPath: PortablePath, content: Buffer) {
+async function atomicFileWrite(tmpDir: PortablePath, dstPath: PortablePath, content: Buffer, {replace = false}: {replace?: boolean} = {}) {
   const tmpPath = ppath.join(tmpDir, `${crypto.randomBytes(16).toString(`hex`)}.tmp`);
   try {
     await xfs.writeFilePromise(tmpPath, content);
     try {
-      await xfs.linkPromise(tmpPath, dstPath);
+      if (replace) {
+        await xfs.renamePromise(tmpPath, dstPath);
+      } else {
+        await xfs.linkPromise(tmpPath, dstPath);
+      }
     } catch {
     }
   } finally {
-    await xfs.unlinkPromise(tmpPath);
+    await xfs.removePromise(tmpPath);
   }
 }
 
@@ -937,8 +941,7 @@ const copyPromise = async (dstDir: PortablePath, srcDir: PortablePath, {baseFs, 
 
   if (nmMode.value === NodeModulesMode.HARDLINKS_GLOBAL && globalHardlinksStore && mtimesChanged && packageChecksum) {
     const entriesJsonPath = ppath.join(globalHardlinksStore, packageChecksum.substring(0, 2) as Filename, `${packageChecksum.substring(2)}.json` as Filename);
-    await xfs.removePromise(entriesJsonPath);
-    await atomicFileWrite(globalHardlinksStore, entriesJsonPath, Buffer.from(JSON.stringify(Object.fromEntries(allEntries))));
+    await atomicFileWrite(globalHardlinksStore, entriesJsonPath, Buffer.from(JSON.stringify(Object.fromEntries(allEntries))), {replace: true});
   }
 };
 
