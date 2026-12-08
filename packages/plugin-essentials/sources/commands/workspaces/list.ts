@@ -17,7 +17,7 @@ export default class WorkspacesListCommand extends BaseCommand {
 
       - If \`--since\` is set, Yarn will only list workspaces that have been modified since the specified ref. By default Yarn will use the refs specified by the \`changesetBaseRefs\` configuration option.
 
-      - If \`-R,--recursive\` is set, Yarn will find workspaces to run the command on by recursively evaluating \`dependencies\` and \`devDependencies\` fields, instead of looking at the \`workspaces\` fields.
+      - If \`-R,--recursive\` is set, Yarn will also list workspaces that directly or transitively depend on the selected workspaces through their \`dependencies\` or \`devDependencies\`. Use this with \`--since\` to include workspaces affected by a change.
 
       - If \`--no-private\` is set, Yarn will not list any workspaces that have the \`private\` field set to \`true\`.
 
@@ -31,7 +31,7 @@ export default class WorkspacesListCommand extends BaseCommand {
   });
 
   recursive = Option.Boolean(`-R,--recursive`, false, {
-    description: `Find packages via dependencies/devDependencies instead of using the workspaces field`,
+    description: `Include workspaces that directly or transitively depend on the selected workspaces`,
   });
 
   noPrivate = Option.Boolean(`--no-private`, {
