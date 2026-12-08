@@ -286,6 +286,22 @@ export class NoFS extends FakeFS<PortablePath> {
     throw makeError();
   }
 
+  async fsyncPromise(fd: number): Promise<never> {
+    throw makeError();
+  }
+
+  fsyncSync(fd: number): never {
+    throw makeError();
+  }
+
+  async fdatasyncPromise(fd: number): Promise<never> {
+    throw makeError();
+  }
+
+  fdatasyncSync(fd: number): never {
+    throw makeError();
+  }
+
   watch(): never {
     throw makeError();
   }
