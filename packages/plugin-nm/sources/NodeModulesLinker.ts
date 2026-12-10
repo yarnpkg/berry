@@ -827,7 +827,15 @@ async function linkFromStoreSlot({srcPath, dstPath, entry, digest, globalHardlin
 
     await xfs.linkPromise(contentFilePath, dstPath);
     doesContentFileExist = true;
-  } catch {
+  } catch (e) {
+    // A full store entry (EMLINK) must roll to the next slot, not
+    // fall through to recreating it. Only ENOENT does that (#7375).
+    if (await isLinkLimitError(e, contentFilePath))
+      return false;
+
+    if (!e || (e.code !== `ENOENT` && e.code !== `EXDEV`))
+      throw e;
+
     doesContentFileExist = false;
   }
 

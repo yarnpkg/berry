@@ -6,7 +6,7 @@ import {parseSyml}                                 from '@yarnpkg/parsers';
 const {
   exec: {execFile},
   fs: {writeFile, writeJson, FsLinkType, determineLinkType},
-  tests: {testIf},
+  tests: {testIf, TEST_TIMEOUT},
 } = require(`pkg-tests-core`);
 
 const IDENTICAL_FILE_CONTENT = `export {};\n`;
@@ -1849,6 +1849,58 @@ describe(`Node_Modules`, () => {
         });
       },
     ),
+  );
+
+  // Fill slot 0 with links the store doesn't know about until it hits
+  // the filesystem's link limit, then reinstall into slot 1
+  testIf(() => process.platform === `linux`,
+    `should install every file when linking from a full store entry fails with EMLINK in nmMode: hardlinks-global`,
+    makeTemporaryEnv(
+      {
+        dependencies: {
+          dep: `file:./dep`,
+        },
+      },
+      {
+        nodeLinker: `node-modules`,
+        nmMode: `hardlinks-global`,
+      },
+      async ({path, run}) => {
+        await writeIdenticalFilesPackage(ppath.resolve(path, `dep` as PortablePath), `dep`, 3);
+
+        await run(`install`);
+
+        // The store entry for the shared content is the file the
+        // node_modules files are hard linked from; find it via one of them
+        const storeEntry = ppath.join(path, `node_modules/dep/file0.d.ts` as PortablePath);
+        const {ino} = await xfs.statPromise(storeEntry);
+
+        const pileDir = ppath.join(path, `.link-pile` as Filename);
+        await xfs.mkdirPromise(pileDir);
+        let filled = false;
+        for (let i = 0; !filled; i++) {
+          try {
+            await xfs.linkPromise(storeEntry, ppath.join(pileDir, `link${i}` as Filename));
+          } catch (e) {
+            filled = e && e.code === `EMLINK`;
+            if (!filled) {
+              throw e;
+            }
+          }
+        }
+        expect(filled).toBe(true);
+
+        await xfs.removePromise(ppath.resolve(path, `node_modules`));
+        await run(`install`);
+
+        await expectIdenticalFiles(ppath.resolve(path, `node_modules/dep` as PortablePath), 3);
+
+        const {ino: rolledIno} = await xfs.statPromise(ppath.resolve(path, `node_modules/dep/file0.d.ts` as PortablePath));
+        expect(rolledIno).not.toEqual(ino);
+      },
+    ),
+    // Creating ~65k links takes longer than the default timeout
+    TEST_TIMEOUT * 4,
   );
 
   test(`should give priority to direct workspace dependencies over indirect regular dependencies`,
