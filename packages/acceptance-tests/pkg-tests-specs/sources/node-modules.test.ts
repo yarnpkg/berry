@@ -6,7 +6,7 @@ import {parseSyml}                                 from '@yarnpkg/parsers';
 const {
   exec: {execFile},
   fs: {writeFile, writeJson, FsLinkType, determineLinkType},
-  tests: {testIf},
+  tests: {testIf, TEST_TIMEOUT},
 } = require(`pkg-tests-core`);
 
 const IDENTICAL_FILE_CONTENT = `export {};\n`;
@@ -1851,8 +1851,8 @@ describe(`Node_Modules`, () => {
     ),
   );
 
-  // Creating 65k links to exhaust a real ext4 store entry is too slow for
-  // a test, so instead fill slot 0 with links the store doesn't know about
+  // Fill slot 0 with links the store doesn't know about until it hits
+  // the filesystem's link limit, then reinstall into slot 1
   testIf(() => process.platform === `linux`,
     `should install every file when linking from a full store entry fails with EMLINK in nmMode: hardlinks-global`,
     makeTemporaryEnv(
@@ -1877,9 +1877,18 @@ describe(`Node_Modules`, () => {
 
         const pileDir = ppath.join(path, `.link-pile` as Filename);
         await xfs.mkdirPromise(pileDir);
-        for (let i = 0; i < 65000; i++)
-          await xfs.linkPromise(storeEntry, ppath.join(pileDir, `link${i}` as Filename));
-        expect((await xfs.statPromise(storeEntry)).nlink).toBe(65003);
+        let filled = false;
+        for (let i = 0; !filled; i++) {
+          try {
+            await xfs.linkPromise(storeEntry, ppath.join(pileDir, `link${i}` as Filename));
+          } catch (e) {
+            filled = e && e.code === `EMLINK`;
+            if (!filled) {
+              throw e;
+            }
+          }
+        }
+        expect(filled).toBe(true);
 
         await xfs.removePromise(ppath.resolve(path, `node_modules`));
         await run(`install`);
@@ -1890,6 +1899,8 @@ describe(`Node_Modules`, () => {
         expect(rolledIno).not.toEqual(ino);
       },
     ),
+    // Creating ~65k links takes longer than the default timeout
+    TEST_TIMEOUT * 4,
   );
 
   test(`should give priority to direct workspace dependencies over indirect regular dependencies`,

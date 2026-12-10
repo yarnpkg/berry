@@ -833,14 +833,7 @@ async function linkFromStoreSlot({srcPath, dstPath, entry, digest, globalHardlin
     if (await isLinkLimitError(e, contentFilePath))
       return false;
 
-    if (e && e.code === `EXDEV`) {
-      nmMode.value = NodeModulesMode.HARDLINKS_LOCAL;
-      await baseFs.copyFilePromise(srcPath, dstPath);
-      entry.mtimeMs = new Date().getTime();
-      return true;
-    }
-
-    if (!e || e.code !== `ENOENT`)
+    if (!e || (e.code !== `ENOENT` && e.code !== `EXDEV`))
       throw e;
 
     doesContentFileExist = false;
