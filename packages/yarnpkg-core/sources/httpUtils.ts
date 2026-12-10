@@ -1,7 +1,7 @@
 import {PortablePath, xfs}                       from '@yarnpkg/fslib';
 import type {ExtendOptions, RequestError}        from 'got';
-import {HttpsProxyAgent}                         from 'hpagent';
 import {HttpProxyAgent}                          from 'http-proxy-agent';
+import {HttpsProxyAgent}                         from 'https-proxy-agent';
 import {Agent as HttpsAgent}                     from 'https';
 import {Agent as HttpAgent, IncomingHttpHeaders} from 'http';
 import micromatch                                from 'micromatch';
@@ -286,11 +286,7 @@ async function requestImpl(target: string | URL, body: Body, {configuration, hea
       ? new HttpProxyAgent(httpProxy, {...proxyRequestOptions, servername: httpProxy.hostname})
       : globalHttpAgent,
     https: networkConfig.httpsProxy
-      ? new HttpsProxyAgent({
-        proxy: networkConfig.httpsProxy,
-        // @ts-expect-error: hpagent actually supports all RequestOptions, but the types don't reflect that
-        proxyRequestOptions,
-      })
+      ? new HttpsProxyAgent(networkConfig.httpsProxy, proxyRequestOptions)
       : globalHttpsAgent,
   };
 

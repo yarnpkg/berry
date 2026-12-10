@@ -196,14 +196,14 @@ describe(`Proxy tests`, () => {
   );
 
   test(
-    `it should install packages from an HTTPS server through an HTTPS proxy`,
+    `it should install packages from an HTTPS server through an HTTPS proxy that requires SNI`,
     makeTemporaryEnv(
       {
         dependencies: {[`@private/package`]: `1.0.0`},
       },
       async ({path, run, source}) => {
         const url = await startPackageServer({type: `https`});
-        const proxyUrl = await startProxyServer({type: `https`});
+        const proxyUrl = await startProxyServer({type: `https`, requireSni: true});
         const certs = await getHttpsCertificates();
 
         const caPath = ppath.join(path, `rootCA.crt`);
