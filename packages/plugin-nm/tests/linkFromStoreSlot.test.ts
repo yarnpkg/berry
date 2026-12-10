@@ -2,7 +2,10 @@ import {xfs, ppath, PortablePath, Filename} from '@yarnpkg/fslib';
 
 import {NodeModulesMode, linkFromStoreSlot} from '../sources/NodeModulesLinker';
 
-const DIGEST = `0123456789abcdef0123456789abcdef01234567`;
+// Must be sha1 of the seeded `hello\n` content: a stale digest makes
+// linkFromStoreSlot take its checksum-mismatch repair path (extra
+// link(tmp -> slot)) before the slot -> dst link under test.
+const DIGEST = `f572d396fae9206628714fb2ce00f72e94f2258f`;
 
 describe(`linkFromStoreSlot (hardlink limit, #7375)`, () => {
   let storeDir: PortablePath;
@@ -32,7 +35,7 @@ describe(`linkFromStoreSlot (hardlink limit, #7375)`, () => {
   const makeArgs = (slot: number) => ({
     srcPath,
     dstPath,
-    entry: {kind: `file`, mode: 0o644, digest: DIGEST, mtimeMs: Date.now()} as any,
+    entry: {kind: `file`, mode: 0o644, digest: DIGEST} as any,
     digest: DIGEST,
     globalHardlinksStore: storeDir,
     baseFs: xfs,
