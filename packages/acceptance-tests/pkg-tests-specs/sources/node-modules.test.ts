@@ -1851,6 +1851,47 @@ describe(`Node_Modules`, () => {
     ),
   );
 
+  // Creating 65k links to exhaust a real ext4 store entry is too slow for
+  // a test, so instead fill slot 0 with links the store doesn't know about
+  testIf(() => process.platform === `linux`,
+    `should install every file when linking from a full store entry fails with EMLINK in nmMode: hardlinks-global`,
+    makeTemporaryEnv(
+      {
+        dependencies: {
+          dep: `file:./dep`,
+        },
+      },
+      {
+        nodeLinker: `node-modules`,
+        nmMode: `hardlinks-global`,
+      },
+      async ({path, run}) => {
+        await writeIdenticalFilesPackage(ppath.resolve(path, `dep` as PortablePath), `dep`, 3);
+
+        await run(`install`);
+
+        // The store entry for the shared content is the file the
+        // node_modules files are hard linked from; find it via one of them
+        const storeEntry = ppath.join(path, `node_modules/dep/file0.d.ts` as PortablePath);
+        const {ino} = await xfs.statPromise(storeEntry);
+
+        const pileDir = ppath.join(path, `.link-pile` as Filename);
+        await xfs.mkdirPromise(pileDir);
+        for (let i = 0; i < 65000; i++)
+          await xfs.linkPromise(storeEntry, ppath.join(pileDir, `link${i}` as Filename));
+        expect((await xfs.statPromise(storeEntry)).nlink).toBe(65003);
+
+        await xfs.removePromise(ppath.resolve(path, `node_modules`));
+        await run(`install`);
+
+        await expectIdenticalFiles(ppath.resolve(path, `node_modules/dep` as PortablePath), 3);
+
+        const {ino: rolledIno} = await xfs.statPromise(ppath.resolve(path, `node_modules/dep/file0.d.ts` as PortablePath));
+        expect(rolledIno).not.toEqual(ino);
+      },
+    ),
+  );
+
   test(`should give priority to direct workspace dependencies over indirect regular dependencies`,
     // Despite 'one-fixed-dep' and 'has-bin-entries' depend on 'no-deps:1.0.0',
     // the 'no-deps:2.0.0' should be hoisted to the top-level

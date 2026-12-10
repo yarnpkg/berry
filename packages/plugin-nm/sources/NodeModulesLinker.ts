@@ -790,7 +790,7 @@ async function copyFilePromise({srcPath, dstPath, entry, globalHardlinksStore, b
 /**
  * Returns false when the store entry for this slot cannot take another hard link
  */
-export async function linkFromStoreSlot({srcPath, dstPath, entry, digest, globalHardlinksStore, baseFs, nmMode, slot}: {srcPath: PortablePath, dstPath: PortablePath, entry: DirEntry & {kind: DirEntryKind.FILE}, digest: string, globalHardlinksStore: PortablePath, baseFs: FakeFS<PortablePath>, nmMode: {value: NodeModulesMode}, slot: number}) {
+async function linkFromStoreSlot({srcPath, dstPath, entry, digest, globalHardlinksStore, baseFs, nmMode, slot}: {srcPath: PortablePath, dstPath: PortablePath, entry: DirEntry & {kind: DirEntryKind.FILE}, digest: string, globalHardlinksStore: PortablePath, baseFs: FakeFS<PortablePath>, nmMode: {value: NodeModulesMode}, slot: number}) {
   const contentFilePath = getStoreContentFilePath(globalHardlinksStore, digest, slot);
 
   let doesContentFileExist;
@@ -828,12 +828,8 @@ export async function linkFromStoreSlot({srcPath, dstPath, entry, digest, global
     await xfs.linkPromise(contentFilePath, dstPath);
     doesContentFileExist = true;
   } catch (e) {
-    // The catch-all above used to conflate "store entry missing" (ENOENT ->
-    // create it below) with "store entry exists but is full" (EMLINK from
-    // link()). On ext4 the link limit is 65000, so with enough identical
-    // files the relink against the same full entry failed silently and the
-    // file was skipped while the install reported success (#7375). Treat a
-    // link-limit failure like the Windows pre-check: roll to the next slot.
+    // A full store entry (EMLINK) must roll to the next slot, not
+    // fall through to recreating it. Only ENOENT does that (#7375).
     if (await isLinkLimitError(e, contentFilePath))
       return false;
 
@@ -844,9 +840,6 @@ export async function linkFromStoreSlot({srcPath, dstPath, entry, digest, global
       return true;
     }
 
-    // Only a missing store entry falls through to the create path below;
-    // anything else (EACCES, EIO, ...) must surface instead of being
-    // silently retried as a fresh-store write
     if (!e || e.code !== `ENOENT`)
       throw e;
 
