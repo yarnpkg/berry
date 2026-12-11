@@ -10126,7 +10126,7 @@ const RAW_RUNTIME_STATE =
           ["rollup-plugin-terser", "virtual:712d04b0098634bdb13868ff8f85b327022bd7d3880873ada8c0ae56847ed36cf9da1fd74a88519380129cec528fe2bd2201426bc28ac9d4a8cc6734ff25c538#npm:7.0.2"],\
           ["semver", "npm:7.8.5"],\
           ["strip-ansi", "npm:6.0.1"],\
-          ["tar", "npm:7.5.9"],\
+          ["tar", "npm:8.0.4"],\
           ["tinylogic", "npm:2.0.0"],\
           ["treeify", "npm:1.1.0"],\
           ["tslib", "npm:2.6.2"]\
@@ -30857,7 +30857,7 @@ const RAW_RUNTIME_STATE =
           ["es-toolkit", "npm:1.39.7"],\
           ["pkg-tests-core", "workspace:packages/acceptance-tests/pkg-tests-core"],\
           ["pkg-tests-specs", "workspace:packages/acceptance-tests/pkg-tests-specs"],\
-          ["tar", "npm:7.5.9"],\
+          ["tar", "npm:8.0.4"],\
           ["tslib", "npm:2.6.2"]\
         ],\
         "linkType": "SOFT"\
@@ -35327,6 +35327,13 @@ const RAW_RUNTIME_STATE =
           ["minizlib", "npm:3.1.0"],\
           ["tar", "npm:7.5.9"],\
           ["yallist", "npm:5.0.0"]\
+        ],\
+        "linkType": "HARD"\
+      }],\
+      ["npm:8.0.4", {\
+        "packageLocation": "./.yarn/cache/tar-npm-8.0.4-34d983c411-3e523b78ec.zip/node_modules/tar/",\
+        "packageDependencies": [\
+          ["tar", "npm:8.0.4"]\
         ],\
         "linkType": "HARD"\
       }]\

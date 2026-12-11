@@ -5742,7 +5742,7 @@ __metadata:
     rollup-plugin-terser: "npm:^7.0.2"
     semver: "npm:^7.8.5"
     strip-ansi: "npm:^6.0.0"
-    tar: "npm:^7.5.3"
+    tar: "npm:^8.0.4"
     tinylogic: "npm:^2.0.0"
     treeify: "npm:^1.1.0"
     tslib: "npm:^2.4.0"
@@ -15689,7 +15689,7 @@ pem@dexus/pem:
     "@yarnpkg/pnp": "workspace:^"
     es-toolkit: "npm:^1.39.7"
     pkg-tests-core: "workspace:^"
-    tar: "npm:^7.5.3"
+    tar: "npm:^8.0.4"
     tslib: "npm:^2.4.0"
   languageName: unknown
   linkType: soft
@@ -18958,7 +18958,7 @@ pem@dexus/pem:
   languageName: node
   linkType: hard
 
-"tar@npm:^7.5.2, tar@npm:^7.5.3":
+"tar@npm:^7.5.2":
   version: 7.5.9
   resolution: "tar@npm:7.5.9"
   dependencies:
@@ -18968,6 +18968,13 @@ pem@dexus/pem:
     minizlib: "npm:^3.1.0"
     yallist: "npm:^5.0.0"
   checksum: 10/1213cdde9c22d6acf8809ba5d2a025212ce3517bc99c4a4c6981b7dc0489bf3b164db9c826c9517680889194c9ba57448c8ff0da35eca9a60bb7689bf0b3897d
+  languageName: node
+  linkType: hard
+
+"tar@npm:^8.0.4":
+  version: 8.0.4
+  resolution: "tar@npm:8.0.4"
+  checksum: 10/3e523b78ec658ae83259d11be6bc72e2c8749eddfc755fccfae3aaff5a51cab7f4fd8c617f4ed385cf20a65e0c95e70906d7c7ada707bbd16fe7516c855e1056
   languageName: node
   linkType: hard
 
