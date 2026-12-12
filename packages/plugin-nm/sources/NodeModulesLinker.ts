@@ -1073,6 +1073,11 @@ async function createBinSymlinkMap(installState: NodeModulesLocatorMap, location
         if (value === `` || !xfs.existsSync(target))
           continue;
 
+        // Directories can't be run; packages using `directories.bin` list the
+        // subfolders of their bin folder alongside the scripts
+        if (xfs.statSync(target).isDirectory())
+          continue;
+
         // The binaries must be files of the package, otherwise we'd link (and
         // make executable) files from elsewhere; this also catches the paths
         // going through symlinks shipped with the package

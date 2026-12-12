@@ -735,6 +735,11 @@ export async function getPackageAccessibleBinaries(locator: Locator, {project}: 
         }
       }
 
+      // Directories can't be run; packages using `directories.bin` list the
+      // subfolders of their bin folder alongside the scripts
+      if (await isDirectory(binaryPath))
+        continue;
+
       binaries.set(name, [dependency, npath.fromPortablePath(binaryPath), isNodeScript(binaryPath)]);
     }
   }
@@ -747,6 +752,14 @@ async function tryRealpath(path: PortablePath) {
     return await xfs.realpathPromise(path);
   } catch {
     return null;
+  }
+}
+
+async function isDirectory(path: PortablePath) {
+  try {
+    return (await xfs.statPromise(path)).isDirectory();
+  } catch {
+    return false;
   }
 }
 

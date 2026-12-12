@@ -681,6 +681,36 @@ describe(`Scripts tests`, () => {
           });
         }),
       );
+
+      /**
+       * @see https://github.com/yarnpkg/berry/issues/7036
+       */
+      test(
+        `it should ignore the binaries that point to a directory`,
+        makeTemporaryEnv({
+          dependencies: {[`directory-bins`]: `1.0.0`},
+        }, config, async ({path, run}) => {
+          await run(`install`);
+
+          // Running any binary requires writing wrappers for all of them
+          await expect(run(`directory-bins`)).resolves.toMatchObject({
+            stdout: `directory-bins\n`,
+          });
+
+          // The PnP linker keeps the package in its archive, which we don't
+          // inspect, so it still lists the directory
+          if (config.nodeLinker !== `pnp`) {
+            const {stdout} = await run(`bin`, `--json`);
+            const binaries = stdout.trim().split(`\n`).map(line => JSON.parse(line).name);
+            expect(binaries).toEqual([`directory-bins`]);
+          }
+
+          if (config.nodeLinker === `node-modules`) {
+            const binEntries = await xfs.readdirPromise(ppath.join(path, Filename.nodeModules, `.bin` as Filename));
+            expect(binEntries.filter(entry => !entry.endsWith(`.cmd`))).toEqual([`directory-bins`]);
+          }
+        }),
+      );
     });
   }
 });
