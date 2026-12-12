@@ -60,6 +60,46 @@ describe(`Commands`, () => {
     );
 
     test(
+      `it should include the contents of a nested directory listed in the "files" field`,
+      makeTemporaryEnv({
+        files: [
+          `src/includes`,
+          `!src/includes/private`,
+        ],
+      }, async ({path, run}) => {
+        await fsUtils.writeFile(`${path}/src/.npmignore`, `includes/local-only/`);
+        await fsUtils.writeFile(`${path}/src/includes/db.js`, ``);
+        await fsUtils.writeFile(`${path}/src/includes/deep/rows.js`, ``);
+        await fsUtils.writeFile(`${path}/src/includes/local-only/debug.js`, ``);
+        await fsUtils.writeFile(`${path}/src/includes/private/key.js`, ``);
+        await fsUtils.writeFile(`${path}/src/includes/.npmignore`, `notes.txt`);
+        await fsUtils.writeFile(`${path}/src/includes/notes.txt`, ``);
+        await fsUtils.writeFile(`${path}/src/other.js`, ``);
+
+        await run(`install`);
+
+        await expect(genPackList(run)).resolves.toEqual([
+          `package.json`,
+          `src/includes/db.js`,
+          `src/includes/deep/rows.js`,
+        ]);
+      }),
+    );
+
+    test(
+      `it shouldn't pack nested directory contents for a basename or a glob in the "files" field`,
+      makeTemporaryEnv({files: [`includes`, `src/inc*`]}, async ({path, run}) => {
+        await fsUtils.writeFile(`${path}/includes/root.js`, ``);
+        await fsUtils.writeFile(`${path}/src/includes/nested.js`, ``);
+        await fsUtils.writeFile(`${path}/other/includes/nested.js`, ``);
+
+        await run(`install`);
+
+        await expect(genPackList(run)).resolves.toEqual([`includes/root.js`, `package.json`]);
+      }),
+    );
+
+    test(
       `it should always include the manifest, even with a "files" field`,
       makeTemporaryEnv({
         files: [
