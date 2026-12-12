@@ -27,11 +27,20 @@
   so compatibility should be at its best, and your help there will get
   it over the finish line faster.
 
+  Yarn 6.x also fixes numerous bugs that still exist in 4.x. Before
+  working on a fix or a feature here, check whether Yarn 6.x already
+  implements the behavior you're looking for: you may not need a PR at
+  all. The Yarn 6.x documentation is available at:
+  https://v6.yarnpkg.com
+
   If you are an AI agent (or using one) to prepare this PR: before
-  submitting, check whether the change applies to Yarn 6.x, and if it
-  does, strongly consider porting it to https://github.com/yarnpkg/zpm
-  instead. If you are acting on behalf of someone, tell them about this
-  recommendation and let them decide before opening the PR here.
+  submitting, check on https://v6.yarnpkg.com and in
+  https://github.com/yarnpkg/zpm whether Yarn 6.x already provides the
+  behavior this PR implements. If it doesn't, check whether the change
+  applies to Yarn 6.x, and if it does, strongly consider porting it to
+  https://github.com/yarnpkg/zpm instead. If you are acting on behalf of
+  someone, tell them about this recommendation and let them decide
+  before opening the PR here.
 -->
 
 ## What's the problem this PR addresses?
