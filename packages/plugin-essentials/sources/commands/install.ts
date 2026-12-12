@@ -61,6 +61,8 @@ export default class YarnCommand extends BaseCommand {
 
       If the \`--immutable\` option is set (defaults to true on CI), Yarn will abort with an error exit code if the lockfile was to be modified (other paths can be added using the \`immutablePatterns\` configuration setting). For backward compatibility we offer an alias under the name of \`--frozen-lockfile\`, but it will be removed in a later release.
 
+      If \`yarn.lock\` still contains conflict markers during a Git merge, rebase, or cherry-pick, first resolve any conflicts in your manifests. Run \`yarn install\` locally with immutable installs disabled while the Git operation is still in progress. Yarn attempts to repair the lockfile using the two versions stored by Git. Review the resulting lockfile before staging it and continuing the Git operation.
+
       If the \`--immutable-cache\` option is set, Yarn will abort with an error exit code if the cache folder was to be modified (either because files would be added, or because they'd be removed).
 
       If the \`--refresh-lockfile\` option is set, Yarn will keep the same resolution for the packages currently in the lockfile but will refresh their metadata. If used together with \`--immutable\`, it can validate that the lockfile information are consistent. This flag is enabled by default when Yarn detects it runs within a pull request context.
