@@ -1,7 +1,7 @@
 import Link                                                       from '@docusaurus/Link';
 import {useHistory, useLocation}                                  from '@docusaurus/router';
 import useDocusaurusContext                                       from '@docusaurus/useDocusaurusContext';
-import {CodeIcon, FileDirectoryIcon}                              from '@primer/octicons-react';
+import {FileDirectoryIcon}                                        from '@primer/octicons-react';
 import Layout                                                     from '@theme/Layout';
 import clsx                                                       from 'clsx';
 import {InstantSearch, useHits, useSearchBox}                     from 'react-instantsearch';
@@ -212,7 +212,6 @@ function SearchResult({query, hit}: any) {
           </div>
           <div className={styles.resultTools}>
             <Tool icon={FileDirectoryIcon} href={listing}/>
-            <Tool icon={CodeIcon} href={hit.name && `https://npm.runkit.com/${hit.name}`}/>
           </div>
         </div>
         <div className={styles.resultMain}>
