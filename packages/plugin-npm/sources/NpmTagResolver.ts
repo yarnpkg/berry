@@ -58,7 +58,10 @@ export class NpmTagResolver implements Resolver {
 
     let version = distTags[tag];
 
-    if (tag === `latest` && !isPackageApproved({configuration: opts.project.configuration, ident: descriptor, version, publishTimes: times})) {
+    // The age gate applies to every tag, not just `latest`; otherwise anyone able
+    // to publish a version and move a tag onto it (`next`, `beta`, `canary`, ...)
+    // would bypass the gate for all projects requesting that tag.
+    if (!isPackageApproved({configuration: opts.project.configuration, ident: descriptor, version, publishTimes: times})) {
       const toleratePrereleases = version.includes(`-`);
 
       const nextVersion = semver.rsort(versions).find(candidateVersion => {

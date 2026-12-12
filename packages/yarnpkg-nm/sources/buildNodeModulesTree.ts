@@ -120,8 +120,10 @@ export const buildLocatorMap = (nodeModulesTree: NodeModulesTree): NodeModulesLo
     if (!val.dirList) {
       let entry = map.get(val.locator);
       if (!entry) {
-        entry = {target: val.target, linkType: val.linkType, locations: [], aliases: val.aliases};
+        entry = {target: val.target, linkType: val.linkType, locations: [], aliases: [...val.aliases]};
         map.set(val.locator, entry);
+      } else if (val.aliases.length > 0) {
+        entry.aliases = [...new Set([...entry.aliases, ...val.aliases])];
       }
 
       entry.locations.push(location);
@@ -530,6 +532,10 @@ const populateNodeModulesTree = (pnp: PnpApi, hoistedTree: HoisterResult, option
       const packageNameParts = scope
         ? [scope, name]
         : [name];
+
+      // Names such as `..` would make us write outside of node_modules
+      if (!packageNameParts.every(part => structUtils.isValidIdentPart(part)))
+        throw new Error(`Assertion failed: Invalid package name (${dep.name})`);
 
       const nodeModulesDirPath = ppath.join(locationPrefix, NODE_MODULES);
       const nodeModulesLocation = ppath.join(nodeModulesDirPath, ...packageNameParts);

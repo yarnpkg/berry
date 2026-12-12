@@ -11,7 +11,6 @@ import {NodeModulesLocatorMap, buildLocatorMap, NodeModulesHoistingLimits}  from
 import {parseSyml}                                                          from '@yarnpkg/parsers';
 import {NodePackageMapType, jsInstallUtils}                                 from '@yarnpkg/plugin-pnp';
 import {PnpApi, PackageInformation}                                         from '@yarnpkg/pnp';
-import cmdShim                                                              from '@zkochan/cmd-shim';
 import {UsageError}                                                         from 'clipanion';
 import crypto                                                               from 'crypto';
 import fs                                                                   from 'fs';
@@ -732,71 +731,54 @@ const symlinkPromise = async (srcPath: PortablePath, dstPath: PortablePath, wind
   await xfs.symlinkPromise(ppath.relative(ppath.dirname(dstPath), srcPath), dstPath);
 };
 
-async function atomicFileWrite(tmpDir: PortablePath, dstPath: PortablePath, content: Buffer) {
+async function atomicFileWrite(tmpDir: PortablePath, dstPath: PortablePath, content: Buffer, {replace = false}: {replace?: boolean} = {}) {
   const tmpPath = ppath.join(tmpDir, `${crypto.randomBytes(16).toString(`hex`)}.tmp`);
   try {
     await xfs.writeFilePromise(tmpPath, content);
     try {
-      await xfs.linkPromise(tmpPath, dstPath);
+      if (replace) {
+        await xfs.renamePromise(tmpPath, dstPath);
+      } else {
+        await xfs.linkPromise(tmpPath, dstPath);
+      }
     } catch {
     }
   } finally {
-    await xfs.unlinkPromise(tmpPath);
+    await xfs.removePromise(tmpPath);
   }
 }
 
-async function copyFilePromise({srcPath, dstPath, entry, globalHardlinksStore, baseFs, nmMode}: {srcPath: PortablePath, dstPath: PortablePath, entry: DirEntry, globalHardlinksStore: PortablePath | null, baseFs: FakeFS<PortablePath>, nmMode: {value: NodeModulesMode}}) {
+// NTFS allows at most 1023 hard links per file (1024 names in total)
+const NTFS_MAX_LINK_COUNT = 1024;
+
+const getStoreContentFilePath = (globalHardlinksStore: PortablePath, digest: string, slot: number) => {
+  const suffix = slot === 0 ? `.dat` : `.${slot}.dat`;
+  return ppath.join(globalHardlinksStore, digest.substring(0, 2) as Filename, `${digest.substring(2)}${suffix}` as Filename);
+};
+
+const isLinkLimitError = async (e: any, contentFilePath: PortablePath) => {
+  if (e && e.code === `EMLINK`)
+    return true;
+
+  // libuv has no mapping for ERROR_TOO_MANY_LINKS, so Windows reports it as UNKNOWN
+  if (process.platform === `win32` && e && e.code === `UNKNOWN` && e.syscall === `link`) {
+    try {
+      return (await xfs.statPromise(contentFilePath)).nlink >= NTFS_MAX_LINK_COUNT;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+async function copyFilePromise({srcPath, dstPath, entry, globalHardlinksStore, baseFs, nmMode, storeSlots}: {srcPath: PortablePath, dstPath: PortablePath, entry: DirEntry, globalHardlinksStore: PortablePath | null, baseFs: FakeFS<PortablePath>, nmMode: {value: NodeModulesMode}, storeSlots: Map<string, number>}) {
   if (entry.kind === DirEntryKind.FILE) {
     if (nmMode.value === NodeModulesMode.HARDLINKS_GLOBAL && globalHardlinksStore && entry.digest) {
-      const contentFilePath = ppath.join(globalHardlinksStore, entry.digest.substring(0, 2) as Filename, `${entry.digest.substring(2)}.dat` as Filename);
-
-      let doesContentFileExist;
-      try {
-        const stats = await xfs.statPromise(contentFilePath);
-
-        if (stats && (!entry.mtimeMs || stats.mtimeMs > entry.mtimeMs || stats.mtimeMs < entry.mtimeMs - MTIME_ACCURANCY)) {
-          const contentDigest = await hashUtils.checksumFile(contentFilePath, {baseFs: xfs, algorithm: `sha1`});
-          if (contentDigest !== entry.digest) {
-            // If file content was modified by the user, or corrupted, we first move it out of the way
-            const tmpPath = ppath.join(globalHardlinksStore, `${crypto.randomBytes(16).toString(`hex`)}.tmp`);
-            await xfs.renamePromise(contentFilePath, tmpPath);
-
-            // Then we overwrite the temporary file, thus restorting content of original file in all the linked projects
-            const content = await baseFs.readFilePromise(srcPath);
-            await xfs.writeFilePromise(tmpPath, content);
-
-            try {
-            // Then we try to move content file back on its place, if its still free
-            // If we fail here, it means that some other process or thread has created content file
-            // And this is okay, we will end up with two content files, but both with original content, unlucky files will have `.tmp` extension
-              await xfs.linkPromise(tmpPath, contentFilePath);
-              entry.mtimeMs = new Date().getTime();
-              await xfs.unlinkPromise(tmpPath);
-            } catch {
-            }
-          } else if (!entry.mtimeMs) {
-            entry.mtimeMs = Math.ceil(stats.mtimeMs);
-          }
-        }
-
-        await xfs.linkPromise(contentFilePath, dstPath);
-        doesContentFileExist = true;
-      } catch {
-        doesContentFileExist = false;
-      }
-
-      if (!doesContentFileExist) {
-        const content = await baseFs.readFilePromise(srcPath);
-        await atomicFileWrite(globalHardlinksStore, contentFilePath, content);
-        entry.mtimeMs = new Date().getTime();
-        try {
-          await xfs.linkPromise(contentFilePath, dstPath);
-        } catch (e) {
-          if (e && e.code && e.code == `EXDEV`) {
-            nmMode.value = NodeModulesMode.HARDLINKS_LOCAL;
-            await baseFs.copyFilePromise(srcPath, dstPath);
-          }
-        }
+      let slot = storeSlots.get(entry.digest) ?? 0;
+      while (!await linkFromStoreSlot({srcPath, dstPath, entry, digest: entry.digest, globalHardlinksStore, baseFs, nmMode, slot})) {
+        slot += 1;
+        storeSlots.set(entry.digest, slot);
       }
     } else {
       await baseFs.copyFilePromise(srcPath, dstPath);
@@ -807,6 +789,71 @@ async function copyFilePromise({srcPath, dstPath, entry, globalHardlinksStore, b
       await xfs.chmodPromise(dstPath, mode);
     }
   }
+}
+
+/**
+ * Returns false when the store entry for this slot cannot take another hard link
+ */
+async function linkFromStoreSlot({srcPath, dstPath, entry, digest, globalHardlinksStore, baseFs, nmMode, slot}: {srcPath: PortablePath, dstPath: PortablePath, entry: DirEntry & {kind: DirEntryKind.FILE}, digest: string, globalHardlinksStore: PortablePath, baseFs: FakeFS<PortablePath>, nmMode: {value: NodeModulesMode}, slot: number}) {
+  const contentFilePath = getStoreContentFilePath(globalHardlinksStore, digest, slot);
+
+  let doesContentFileExist;
+  try {
+    const stats = await xfs.statPromise(contentFilePath);
+
+    if (process.platform === `win32` && stats.nlink >= NTFS_MAX_LINK_COUNT)
+      return false;
+
+    if (stats && (!entry.mtimeMs || stats.mtimeMs > entry.mtimeMs || stats.mtimeMs < entry.mtimeMs - MTIME_ACCURANCY)) {
+      const contentDigest = await hashUtils.checksumFile(contentFilePath, {baseFs: xfs, algorithm: `sha1`});
+      if (contentDigest !== digest) {
+        // If file content was modified by the user, or corrupted, we first move it out of the way
+        const tmpPath = ppath.join(globalHardlinksStore, `${crypto.randomBytes(16).toString(`hex`)}.tmp`);
+        await xfs.renamePromise(contentFilePath, tmpPath);
+
+        // Then we overwrite the temporary file, thus restorting content of original file in all the linked projects
+        const content = await baseFs.readFilePromise(srcPath);
+        await xfs.writeFilePromise(tmpPath, content);
+
+        try {
+        // Then we try to move content file back on its place, if its still free
+        // If we fail here, it means that some other process or thread has created content file
+        // And this is okay, we will end up with two content files, but both with original content, unlucky files will have `.tmp` extension
+          await xfs.linkPromise(tmpPath, contentFilePath);
+          entry.mtimeMs = new Date().getTime();
+          await xfs.unlinkPromise(tmpPath);
+        } catch {
+        }
+      } else if (!entry.mtimeMs) {
+        entry.mtimeMs = Math.ceil(stats.mtimeMs);
+      }
+    }
+
+    await xfs.linkPromise(contentFilePath, dstPath);
+    doesContentFileExist = true;
+  } catch {
+    doesContentFileExist = false;
+  }
+
+  if (!doesContentFileExist) {
+    const content = await baseFs.readFilePromise(srcPath);
+    await atomicFileWrite(globalHardlinksStore, contentFilePath, content);
+    try {
+      await xfs.linkPromise(contentFilePath, dstPath);
+    } catch (e) {
+      if (e && e.code && e.code == `EXDEV`) {
+        nmMode.value = NodeModulesMode.HARDLINKS_LOCAL;
+        await baseFs.copyFilePromise(srcPath, dstPath);
+      } else if (await isLinkLimitError(e, contentFilePath)) {
+        return false;
+      } else {
+        throw e;
+      }
+    }
+    entry.mtimeMs = new Date().getTime();
+  }
+
+  return true;
 }
 
 enum DirEntryKind {
@@ -825,7 +872,7 @@ type DirEntry = {
   symlinkTo: PortablePath;
 };
 
-const copyPromise = async (dstDir: PortablePath, srcDir: PortablePath, {baseFs, globalHardlinksStore, nmMode, windowsLinkType: windowsLinkType, packageChecksum}: {baseFs: FakeFS<PortablePath>, globalHardlinksStore: PortablePath | null, nmMode: {value: NodeModulesMode}, windowsLinkType: WindowsLinkType, packageChecksum: string | null}) => {
+const copyPromise = async (dstDir: PortablePath, srcDir: PortablePath, {baseFs, globalHardlinksStore, nmMode, windowsLinkType: windowsLinkType, packageChecksum, storeSlots}: {baseFs: FakeFS<PortablePath>, globalHardlinksStore: PortablePath | null, nmMode: {value: NodeModulesMode}, windowsLinkType: WindowsLinkType, packageChecksum: string | null, storeSlots: Map<string, number>}) => {
   await xfs.mkdirPromise(dstDir, {recursive: true});
 
   const getEntriesRecursive = async (relativePath: PortablePath = PortablePath.dot): Promise<Map<PortablePath, DirEntry>> => {
@@ -883,7 +930,7 @@ const copyPromise = async (dstDir: PortablePath, srcDir: PortablePath, {baseFs, 
       await xfs.mkdirPromise(dstPath, {recursive: true});
     } else if (entry.kind === DirEntryKind.FILE) {
       const originalMtime = entry.mtimeMs;
-      await copyFilePromise({srcPath, dstPath, entry, nmMode, baseFs, globalHardlinksStore});
+      await copyFilePromise({srcPath, dstPath, entry, nmMode, baseFs, globalHardlinksStore, storeSlots});
       if (entry.mtimeMs !== originalMtime) {
         mtimesChanged = true;
       }
@@ -894,8 +941,7 @@ const copyPromise = async (dstDir: PortablePath, srcDir: PortablePath, {baseFs, 
 
   if (nmMode.value === NodeModulesMode.HARDLINKS_GLOBAL && globalHardlinksStore && mtimesChanged && packageChecksum) {
     const entriesJsonPath = ppath.join(globalHardlinksStore, packageChecksum.substring(0, 2) as Filename, `${packageChecksum.substring(2)}.json` as Filename);
-    await xfs.removePromise(entriesJsonPath);
-    await atomicFileWrite(globalHardlinksStore, entriesJsonPath, Buffer.from(JSON.stringify(Object.fromEntries(allEntries))));
+    await atomicFileWrite(globalHardlinksStore, entriesJsonPath, Buffer.from(JSON.stringify(Object.fromEntries(allEntries))), {replace: true});
   }
 };
 
@@ -1011,8 +1057,8 @@ function isLinkLocator(locatorKey: LocatorKey): boolean {
   return descriptor.range.startsWith(`link:`);
 }
 
-async function createBinSymlinkMap(installState: NodeModulesLocatorMap, locationTree: LocationTree, projectRoot: PortablePath, {loadManifest}: {loadManifest: LoadManifest}) {
-  const locatorScriptMap = new Map<LocatorKey, Map<string, string>>();
+async function createBinSymlinkMap(installState: NodeModulesLocatorMap, locationTree: LocationTree, project: Project, {loadManifest}: {loadManifest: LoadManifest}) {
+  const locatorScriptMap = new Map<LocatorKey, Map<Filename, string>>();
   for (const [locatorKey, {locations}] of installState) {
     const manifest = !isLinkLocator(locatorKey)
       ? await loadManifest(locatorKey, locations[0])
@@ -1020,11 +1066,21 @@ async function createBinSymlinkMap(installState: NodeModulesLocatorMap, location
 
     const bin = new Map();
     if (manifest) {
+      let realLocation: PortablePath | null = null;
+
       for (const [name, value] of manifest.bin) {
         const target = ppath.join(locations[0], value);
-        if (value !== `` && xfs.existsSync(target)) {
-          bin.set(name, value);
-        }
+        if (value === `` || !xfs.existsSync(target))
+          continue;
+
+        // The binaries must be files of the package, otherwise we'd link (and
+        // make executable) files from elsewhere; this also catches the paths
+        // going through symlinks shipped with the package
+        realLocation ??= await xfs.realpathPromise(locations[0]);
+        if (ppath.contains(realLocation, await xfs.realpathPromise(target)) === null)
+          continue;
+
+        bin.set(name, value);
       }
     }
 
@@ -1033,9 +1089,42 @@ async function createBinSymlinkMap(installState: NodeModulesLocatorMap, location
 
   const binSymlinks: BinSymlinkMap = new Map();
 
+  const getOwnerDependencies = (ownerLocation: PortablePath): Package[`dependencies`] | undefined => {
+    const workspace = project.tryWorkspaceByCwd(ownerLocation);
+    if (workspace)
+      return workspace.anchoredPackage.dependencies;
+
+    let ownerNode = locationTree.get(ownerLocation);
+    if (!ownerNode && ownerLocation.split(ppath.sep).includes(NODE_MODULES)) {
+      const {locationRoot, segments} = parseLocation(ownerLocation, {skipPrefix: project.cwd});
+      ownerNode = locationTree.get(locationRoot);
+      for (const segment of segments) {
+        ownerNode = ownerNode?.children.get(segment);
+      }
+    }
+
+    return ownerNode?.locator
+      ? project.storedPackages.get(structUtils.parseLocator(ownerNode.locator).locatorHash)?.dependencies
+      : undefined;
+  };
+
+  const isDirectDependency = (target: PortablePath, ownerLocation: PortablePath, dependencies: Package[`dependencies`]): boolean => {
+    const relativeTarget = ppath.contains(ppath.join(ownerLocation, NODE_MODULES), target);
+    if (relativeTarget === null)
+      return false;
+
+    const parts = relativeTarget.split(ppath.sep);
+    const identName = parts[0].startsWith(`@`) && parts.length >= 2
+      ? `${parts[0]}/${parts[1]}`
+      : parts[0];
+
+    const ident = structUtils.tryParseIdent(identName);
+    return ident !== null && dependencies.has(ident.identHash);
+  };
+
   const getBinSymlinks = (location: PortablePath, parentLocatorLocation: PortablePath, node: LocationNode): Map<Filename, PortablePath> => {
-    const symlinks = new Map();
-    const internalPath = ppath.contains(projectRoot, location);
+    const symlinks = new Map<Filename, PortablePath>();
+    const internalPath = ppath.contains(project.cwd, location);
     if (node.locator && internalPath !== null) {
       const binScripts = locatorScriptMap.get(node.locator)!;
       for (const [filename, scriptPath] of binScripts) {
@@ -1044,17 +1133,26 @@ async function createBinSymlinkMap(installState: NodeModulesLocatorMap, location
       }
       for (const [childLocation, childNode] of node.children) {
         const absChildLocation = ppath.join(location, childLocation);
-        const childSymlinks = getBinSymlinks(absChildLocation, absChildLocation, childNode);
+        const childSymlinks = getBinSymlinks(absChildLocation, location, childNode);
         if (childSymlinks.size > 0) {
           binSymlinks.set(location, new Map([...(binSymlinks.get(location) || new Map()), ...childSymlinks]));
         }
       }
     } else {
+      let parentDependencies: Package[`dependencies`] | null | undefined;
       for (const [childLocation, childNode] of node.children) {
         const childSymlinks = getBinSymlinks(ppath.join(location, childLocation), parentLocatorLocation, childNode);
         for (const [name, symlinkTarget] of childSymlinks) {
-          if (!symlinks.has(name)) {
+          const existingTarget = symlinks.get(name);
+          if (!existingTarget) {
             symlinks.set(name, symlinkTarget);
+          } else {
+            if (typeof parentDependencies === `undefined`)
+              parentDependencies = getOwnerDependencies(parentLocatorLocation) ?? null;
+
+            if (parentDependencies && !isDirectDependency(existingTarget, parentLocatorLocation, parentDependencies) && isDirectDependency(symlinkTarget, parentLocatorLocation, parentDependencies)) {
+              symlinks.set(name, symlinkTarget);
+            }
           }
         }
       }
@@ -1125,6 +1223,8 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
   const locationTree = buildLocationTree(installState, {skipPrefix: project.cwd});
 
   const addQueue: Array<Promise<void>> = [];
+  // Current store overflow slot for each content digest, see copyFilePromise
+  const storeSlots = new Map<string, number>();
   const addModule = async ({srcDir, dstDir, linkType, globalHardlinksStore, nmMode, windowsLinkType, packageChecksum}: {srcDir: PortablePath, dstDir: PortablePath, linkType: LinkType, globalHardlinksStore: PortablePath | null, nmMode: {value: NodeModulesMode},  windowsLinkType: WindowsLinkType, packageChecksum: string | null}) => {
     const promise: Promise<any> = (async () => {
       try {
@@ -1132,7 +1232,7 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
           await xfs.mkdirPromise(ppath.dirname(dstDir), {recursive: true});
           await symlinkPromise(ppath.resolve(srcDir), dstDir, windowsLinkType);
         } else {
-          await copyPromise(dstDir, srcDir, {baseFs, globalHardlinksStore, nmMode, windowsLinkType, packageChecksum});
+          await copyPromise(dstDir, srcDir, {baseFs, globalHardlinksStore, nmMode, windowsLinkType, packageChecksum, storeSlots});
         }
       } catch (e) {
         e.message = `While persisting ${srcDir} -> ${dstDir} ${e.message}`;
@@ -1147,9 +1247,9 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
     }
   };
 
-  const cloneModule = async (srcDir: PortablePath, dstDir: PortablePath, options: {nmMode: {value: NodeModulesMode}, innerLoop?: boolean}) => {
+  const cloneModule = async (srcDir: PortablePath, dstDir: PortablePath, options: {nmMode: {value: NodeModulesMode}, globalHardlinksStore?: PortablePath | null, innerLoop?: boolean}) => {
     const promise: Promise<any> = (async () => {
-      const cloneDir = async (srcDir: PortablePath, dstDir: PortablePath, options: {nmMode: {value: NodeModulesMode}, innerLoop?: boolean}) => {
+      const cloneDir = async (srcDir: PortablePath, dstDir: PortablePath, options: {nmMode: {value: NodeModulesMode}, globalHardlinksStore?: PortablePath | null, innerLoop?: boolean}) => {
         try {
           if (!options.innerLoop)
             await xfs.mkdirPromise(dstDir, {recursive: true});
@@ -1169,7 +1269,19 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
               }
             } else {
               if (nmMode.value === NodeModulesMode.HARDLINKS_LOCAL || nmMode.value === NodeModulesMode.HARDLINKS_GLOBAL) {
-                await xfs.linkPromise(src, dst);
+                try {
+                  await xfs.linkPromise(src, dst);
+                } catch (e) {
+                  // In hardlinks-global mode the first copy shares its inode with a store entry,
+                  // so once that entry is full we link from the next store entry for the same content
+                  if (nmMode.value === NodeModulesMode.HARDLINKS_GLOBAL && options.globalHardlinksStore && await isLinkLimitError(e, src)) {
+                    const {mode} = await xfs.statPromise(src);
+                    const digest = await hashUtils.checksumFile(src, {baseFs: xfs, algorithm: `sha1`});
+                    await copyFilePromise({srcPath: src, dstPath: dst, entry: {kind: DirEntryKind.FILE, mode, digest}, globalHardlinksStore: options.globalHardlinksStore, baseFs: xfs, nmMode, storeSlots});
+                  } else {
+                    throw e;
+                  }
+                }
               } else {
                 await xfs.copyFilePromise(src, dst, fs.constants.COPYFILE_FICLONE);
               }
@@ -1352,10 +1464,12 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
     // crawl the zip archives for each package).
     const globalHardlinksStore = nmMode.value === NodeModulesMode.HARDLINKS_GLOBAL ? `${getGlobalHardlinksStore(project.configuration)}/v1` as PortablePath : null;
     if (globalHardlinksStore) {
-      if (!await xfs.existsPromise(globalHardlinksStore)) {
+      // The subdirectories are created in order, so until the last one exists another
+      // install may still be creating them, and we create any missing ones ourselves
+      if (!await xfs.existsPromise(ppath.join(globalHardlinksStore, `ff` as Filename))) {
         await xfs.mkdirpPromise(globalHardlinksStore);
         for (let idx = 0; idx < 256; idx++) {
-          await xfs.mkdirPromise(ppath.join(globalHardlinksStore, idx.toString(16).padStart(2, `0`) as Filename));
+          await xfs.mkdirPromise(ppath.join(globalHardlinksStore, idx.toString(16).padStart(2, `0`) as Filename), {recursive: true});
         }
       }
     }
@@ -1373,7 +1487,7 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
     for (const entry of addList) {
       const persistedDir = persistedLocations.get(entry.srcDir)!;
       if (entry.linkType !== LinkType.SOFT && entry.dstDir !== persistedDir) {
-        await cloneModule(persistedDir, entry.dstDir, {nmMode});
+        await cloneModule(persistedDir, entry.dstDir, {nmMode, globalHardlinksStore});
       }
     }
 
@@ -1385,7 +1499,7 @@ async function persistNodeModules(preinstallState: InstallState, installState: N
     });
 
     invalidateBinSymlinks(prevBinSymlinks, new Set(addList.map(l => l.dstDir)));
-    const binSymlinks = await createBinSymlinkMap(installState, locationTree, project.cwd, {loadManifest});
+    const binSymlinks = await createBinSymlinkMap(installState, locationTree, project, {loadManifest});
     await persistBinSymlinks(prevBinSymlinks, binSymlinks, project.cwd, windowsLinkType);
 
     await writeInstallState(project, installState, binSymlinks, nmMode, {installChangedByUser});
@@ -1416,6 +1530,11 @@ async function persistBinSymlinks(previousBinSymlinks: BinSymlinkMap, binSymlink
     const prevSymlinks = previousBinSymlinks.get(location) || new Map();
     await xfs.mkdirPromise(binDir, {recursive: true});
     for (const name of prevSymlinks.keys()) {
+      // The names come from the install state, which may have been written by
+      // a release that didn't validate them yet
+      if (!Manifest.isValidBinName(name))
+        continue;
+
       if (!symlinks.has(name)) {
         // Remove outdated symlinks
         await xfs.removePromise(ppath.join(binDir, name));
@@ -1426,6 +1545,9 @@ async function persistBinSymlinks(previousBinSymlinks: BinSymlinkMap, binSymlink
     }
 
     for (const [name, target] of symlinks) {
+      if (!Manifest.isValidBinName(name))
+        throw new Error(`Assertion failed: Invalid binary name (${name})`);
+
       const prevTarget = prevSymlinks.get(name);
       const symlinkPath = ppath.join(binDir, name);
       // Skip unchanged .bin symlinks
@@ -1433,6 +1555,8 @@ async function persistBinSymlinks(previousBinSymlinks: BinSymlinkMap, binSymlink
         continue;
 
       if (process.platform === `win32`) {
+        // Loaded on demand: cmd-shim loads graceful-fs, which patches `process.cwd` and `fs.close` on import
+        const {default: cmdShim} = await import(`@zkochan/cmd-shim`);
         await cmdShim(npath.fromPortablePath(target), npath.fromPortablePath(symlinkPath), {createPwshFile: false});
       } else {
         await xfs.removePromise(symlinkPath);
