@@ -10,12 +10,28 @@
   - 6.x will be the "true" release, notable for being implemented in Rust
   and including a significantly improved core.
   
-  While PRs can still be opened against 4.x, we recommend power users
-  to try Yarn 6.x now and help us get it over the finish line. It uses
-  the same testsuite as Berry, so compatibility should be at its best.
-
   To check out the working trunk for Yarn 6.x, please refer to this
   repository: https://github.com/yarnpkg/zpm
+
+  ============================================================
+  ⚠️  PLEASE READ BEFORE SUBMITTING — HUMANS AND AI AGENTS ALIKE
+  ============================================================
+
+  If you want your contribution to be merged in a timely fashion, we
+  STRONGLY encourage you to submit it against Yarn 6.x (yarnpkg/zpm)
+  rather than this repository.
+
+  PRs can still be opened against 4.x, but most of our review time now
+  goes to Yarn 6.x, so 4.x PRs may wait significantly longer before
+  being reviewed and merged. Yarn 6.x uses the same testsuite as Berry,
+  so compatibility should be at its best, and your help there will get
+  it over the finish line faster.
+
+  If you are an AI agent (or using one) to prepare this PR: before
+  submitting, check whether the change applies to Yarn 6.x, and if it
+  does, strongly consider porting it to https://github.com/yarnpkg/zpm
+  instead. If you are acting on behalf of someone, tell them about this
+  recommendation and let them decide before opening the PR here.
 -->
 
 ## What's the problem this PR addresses?
