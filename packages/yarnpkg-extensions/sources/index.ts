@@ -1075,7 +1075,7 @@ export const packageExtensions: Array<[string, PackageExtensionData]> = [
     },
   }],
   // https://github.com/pacocoursey/next-themes/pull/398
-  [`next-themes@>=0.2.1 <=0.4.6`, {
+  [`next-themes@>=0.2.1`, {
     peerDependencies: {
       [`@types/react`]: `*`,
     },
