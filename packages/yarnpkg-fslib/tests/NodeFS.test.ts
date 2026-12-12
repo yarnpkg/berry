@@ -125,6 +125,34 @@ describe(`NodeFS`, () => {
         expect(nodeFs.readFileSync(p, `utf8`)).toEqual(`fo`);
       });
     });
+
+    it(`should support fsyncPromise and fdatasyncPromise`, async () => {
+      await xfs.mktempPromise(async dir => {
+        const p = `${dir}/foo.txt` as PortablePath;
+
+        const fd = await nodeFs.openPromise(p, `w`);
+        await nodeFs.writePromise(fd, `foo`);
+        await expect(nodeFs.fsyncPromise(fd)).resolves.toBeUndefined();
+        await expect(nodeFs.fdatasyncPromise(fd)).resolves.toBeUndefined();
+        await nodeFs.closePromise(fd);
+
+        await expect(nodeFs.readFilePromise(p, `utf8`)).resolves.toEqual(`foo`);
+      });
+    });
+
+    it(`should support fsyncSync and fdatasyncSync`, () => {
+      xfs.mktempSync(dir => {
+        const p = `${dir}/foo.txt` as PortablePath;
+
+        const fd = nodeFs.openSync(p, `w`);
+        nodeFs.writeSync(fd, `foo`);
+        nodeFs.fsyncSync(fd);
+        nodeFs.fdatasyncSync(fd);
+        nodeFs.closeSync(fd);
+
+        expect(nodeFs.readFileSync(p, `utf8`)).toEqual(`foo`);
+      });
+    });
   });
 
   ifNotWin32It(`should support fchmodPromise`, async () => {

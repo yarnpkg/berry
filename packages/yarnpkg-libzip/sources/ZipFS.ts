@@ -1481,6 +1481,25 @@ export class ZipFS extends BasePortableFakeFS {
     return this.truncateSync(this.fdToPath(fd, `ftruncateSync`), len);
   }
 
+  // Changes to an archive are only written to disk when the archive itself
+  // is saved, so there's nothing to flush for a single entry; we still
+  // validate the descriptor so that closed or unknown ones are rejected.
+  async fsyncPromise(fd: number): Promise<void> {
+    this.fdToPath(fd, `fsync`);
+  }
+
+  fsyncSync(fd: number): void {
+    this.fdToPath(fd, `fsyncSync`);
+  }
+
+  async fdatasyncPromise(fd: number): Promise<void> {
+    this.fdToPath(fd, `fdatasync`);
+  }
+
+  fdatasyncSync(fd: number): void {
+    this.fdToPath(fd, `fdatasyncSync`);
+  }
+
   watch(p: PortablePath, cb?: WatchCallback): Watcher;
   watch(p: PortablePath, opts: WatchOptions, cb?: WatchCallback): Watcher;
   watch(p: PortablePath, a?: WatchOptions | WatchCallback, b?: WatchCallback) {
