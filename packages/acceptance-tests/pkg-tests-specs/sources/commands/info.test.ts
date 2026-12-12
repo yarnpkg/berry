@@ -3,6 +3,45 @@ import {ppath, xfs} from '@yarnpkg/fslib';
 describe(`Commands`, () => {
   describe(`info`, () => {
     test(
+      `it should show other manifest fields when a link has no package.json`,
+      makeTemporaryEnv({
+        name: `root`,
+        license: `MIT`,
+        dependencies: {
+          assets: `link:./assets`,
+        },
+      }, async ({path, run}) => {
+        await xfs.mkdirpPromise(ppath.join(path, `assets`));
+        await run(`install`);
+
+        const {stdout} = await run(`info`, `--all`, `--manifest`, `--json`);
+        const data = stdout.match(/.*\n/g)!.map(line => JSON.parse(line));
+
+        expect(data).toHaveLength(2);
+        expect(data[0]).toMatchObject({value: expect.stringMatching(/^assets@link:/), children: {Version: `0.0.0`}});
+        expect(data[0].children).not.toHaveProperty(`Manifest`);
+        expect(data[1]).toMatchObject({value: `root@workspace:.`, children: {Manifest: {License: `MIT`}}});
+      }),
+    );
+
+    test(
+      `it should report a missing package.json for a portal`,
+      makeTemporaryEnv({
+        dependencies: {
+          dep: `portal:./dep`,
+        },
+      }, async ({path, run}) => {
+        await xfs.mkdirpPromise(ppath.join(path, `dep`));
+        const manifestPath = ppath.join(path, `dep/package.json`);
+        await xfs.writeJsonPromise(manifestPath, {name: `dep`});
+        await run(`install`);
+
+        await xfs.unlinkPromise(manifestPath);
+        await expect(run(`info`, `dep`, `--manifest`)).rejects.toThrow(/Manifest not found/);
+      }),
+    );
+
+    test(
       `it should print info for the specified package`,
       makeTemporaryEnv({
         dependencies: {
