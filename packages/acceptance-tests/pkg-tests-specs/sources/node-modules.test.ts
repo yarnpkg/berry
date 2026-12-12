@@ -1710,6 +1710,58 @@ describe(`Node_Modules`, () => {
     ),
   );
 
+  test(`should succeed when concurrent installs write the same store index in nmMode: hardlinks-global`,
+    makeTemporaryEnv(
+      {},
+      {
+        nodeLinker: `node-modules`,
+        nmMode: `hardlinks-global`,
+        // Each project has its own cache, because concurrent installs that write the
+        // same archive to a shared cache fail on Windows before they reach the store
+        enableGlobalCache: false,
+        enableMirror: false,
+      },
+      async ({path, run}) => {
+        const PROJECT_COUNT = 4;
+        const DEPENDENCY_COUNT = 100;
+
+        const dependencies: Record<string, string> = {};
+        for (let i = 0; i < DEPENDENCY_COUNT; i++)
+          dependencies[`dep${i}`] = `file:./dep${i}`;
+
+        // Identical packages give the same checksum in every project, so all the
+        // installs below write the same store index for each of them
+        const projectPaths = [path];
+        for (let i = 1; i < PROJECT_COUNT; i++)
+          projectPaths.push(await xfs.mktempPromise());
+
+        for (const projectPath of projectPaths) {
+          await writeJson(ppath.join(projectPath, Filename.manifest), {dependencies});
+          await xfs.writeFilePromise(ppath.join(projectPath, Filename.rc), `nodeLinker: node-modules\nnmMode: hardlinks-global\nenableGlobalCache: false\nenableMirror: false\n`);
+
+          for (let i = 0; i < DEPENDENCY_COUNT; i++) {
+            await writeJson(ppath.join(projectPath, `dep${i}/package.json` as PortablePath), {
+              name: `dep${i}`,
+              version: `1.0.0`,
+            });
+            await xfs.writeFilePromise(ppath.join(projectPath, `dep${i}/index.js` as PortablePath), `module.exports = ${i};\n`);
+          }
+        }
+
+        await Promise.all(projectPaths.map(projectPath => run(`install`, {cwd: projectPath})));
+
+        for (const projectPath of projectPaths) {
+          for (let i = 0; i < DEPENDENCY_COUNT; i++) {
+            expect(await xfs.readFilePromise(ppath.join(projectPath, `node_modules/dep${i}/index.js` as PortablePath), `utf8`)).toEqual(`module.exports = ${i};\n`);
+          }
+        }
+
+        const storeEntries = await xfs.readdirPromise(ppath.join(path, `.yarn/global/store/v1` as PortablePath));
+        expect(storeEntries.filter(entry => entry.endsWith(`.tmp`))).toEqual([]);
+      },
+    ),
+  );
+
   test(`should recover from changes to the store on next install in nmMode: hardlinks-global, when system clock is changed by the user`,
     makeTemporaryEnv(
       {
