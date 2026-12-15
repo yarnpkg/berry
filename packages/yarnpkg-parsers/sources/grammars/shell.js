@@ -177,7 +177,11 @@ function peg$parse(input, options) {
       peg$c33 = function(group, args) { return { type: `group`, group, args } },
       peg$c34 = function(envs, args) { return { type: `command`, args, envs } },
       peg$c35 = function(envs) { return { type: `envs`, envs } },
-      peg$c36 = function(args) { return args },
+      peg$c36 = function(leading, args, trailing) {
+          // Empty arguments keep the surrounding whitespace, since it acts as a word separator once expanded
+          const separator = { type: `argument`, segments: [] };
+          return [].concat(leading ? [separator] : [], args, trailing ? [separator] : []);
+        },
       peg$c37 = function(arg) { return arg },
       peg$c38 = /^[0-9]/,
       peg$c39 = peg$classExpectation([["0", "9"]], false, false),
@@ -1242,14 +1246,12 @@ function peg$parse(input, options) {
   }
 
   function peg$parseCommandString() {
-    var s0, s1, s2, s3, s4;
+    var s0, s1, s2, s3;
 
     s0 = peg$currPos;
-    s1 = [];
-    s2 = peg$parseS();
-    while (s2 !== peg$FAILED) {
-      s1.push(s2);
-      s2 = peg$parseS();
+    s1 = peg$parseS();
+    if (s1 === peg$FAILED) {
+      s1 = null;
     }
     if (s1 !== peg$FAILED) {
       s2 = [];
@@ -1263,15 +1265,13 @@ function peg$parse(input, options) {
         s2 = peg$FAILED;
       }
       if (s2 !== peg$FAILED) {
-        s3 = [];
-        s4 = peg$parseS();
-        while (s4 !== peg$FAILED) {
-          s3.push(s4);
-          s4 = peg$parseS();
+        s3 = peg$parseS();
+        if (s3 === peg$FAILED) {
+          s3 = null;
         }
         if (s3 !== peg$FAILED) {
           peg$savedPos = s0;
-          s1 = peg$c36(s2);
+          s1 = peg$c36(s1, s2, s3);
           s0 = s1;
         } else {
           peg$currPos = s0;

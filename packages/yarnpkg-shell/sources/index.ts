@@ -389,7 +389,16 @@ function split(raw: string) {
   return raw.match(/[^ \r\n\t]+/g) || [];
 }
 
-async function evaluateVariable(segment: ArgumentSegment & {type: `variable`}, opts: ShellOptions, state: ShellState, push: (value: string) => void, pushAndClose = push) {
+async function interpolateValue(values: Array<Argument>, opts: ShellOptions, state: ShellState) {
+  // Each argument is interpolated on its own so that empty ones (which stand for whitespace) still separate words
+  const parts: Array<string> = [];
+  for (const value of values)
+    parts.push((await interpolateArguments([value], opts, state)).join(` `));
+
+  return parts.join(` `);
+}
+
+async function evaluateVariable(segment: ArgumentSegment & {type: `variable`}, opts: ShellOptions, state: ShellState, push: (value: string) => void, pushAndClose = push, close = () => {}) {
   switch (segment.name) {
     case `$`: {
       push(String(process.pid));
@@ -453,9 +462,9 @@ async function evaluateVariable(segment: ArgumentSegment & {type: `variable`}, o
       }
 
       if (segment.defaultValue && !raw)
-        raw = (await interpolateArguments(segment.defaultValue, opts, state)).join(` `);
+        raw = await interpolateValue(segment.defaultValue, opts, state);
       else if (segment.alternativeValue)
-        raw = raw ? (await interpolateArguments(segment.alternativeValue, opts, state)).join(` `) : ``;
+        raw = raw ? await interpolateValue(segment.alternativeValue, opts, state) : ``;
 
       if (typeof raw === `undefined`) {
         if (isArgument)
@@ -469,12 +478,19 @@ async function evaluateVariable(segment: ArgumentSegment & {type: `variable`}, o
       } else {
         const parts = split(raw);
 
+        // Leading and trailing whitespace ends the current word
+        if (/^[ \r\n\t]/.test(raw))
+          close();
+
         for (let t = 0; t < parts.length - 1; ++t)
           pushAndClose(parts[t]);
 
         const part = parts[parts.length - 1];
         if (typeof part !== `undefined`) {
           push(part);
+          if (/[ \r\n\t]$/.test(raw)) {
+            close();
+          }
         }
       }
     } break;
@@ -585,7 +601,7 @@ async function interpolateArguments(commandArgs: Array<Argument>, opts: ShellOpt
             } break;
 
             case `variable`: {
-              await evaluateVariable(segment, opts, state, push, pushAndClose);
+              await evaluateVariable(segment, opts, state, push, pushAndClose, close);
             } break;
 
             case `arithmetic`: {

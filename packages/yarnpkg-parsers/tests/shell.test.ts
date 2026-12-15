@@ -187,6 +187,7 @@ const STRINGIFIER_TESTS: Array<[string, string]> = [
   [`echo a$B"c"'d'`, `echo a\${B}cd`],
   [`echo a$B"c"'d'`, `echo a\${B}cd`],
   [`echo $(echo a)`, `echo $(echo a)`],
+  [`echo \${A:+ b }c\${D:- e}`, `echo \${A:+ b }c\${D:- e}`],
   [`echo $(( 1 + 2 * 3 - 4 / 5 ))`, `echo $(( ( 1 + ( 2 * 3 ) ) - ( 4 / 5 ) ))`],
   [`echo $(( 7 - 2 - 3 * 5 / 6 ))`, `echo $(( ( 7 - 2 ) - ( ( 3 * 5 ) / 6 ) ))`],
   [`(echo foo && echo bar)`, `(echo foo && echo bar)`],
