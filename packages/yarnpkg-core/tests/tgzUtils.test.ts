@@ -33,5 +33,11 @@ describe(`tgzUtils`, () => {
         taskPool: new AsyncPool(tgzUtils.convertToZipWorker, {poolSize: 1}),
       })).resolves.toBeTruthy();
     });
+
+    it(`should reject data that isn't a tar archive`, async () => {
+      await expect(tgzUtils.convertToZip(Buffer.from(`not-a-valid-gzip-archive`), {
+        taskPool: new AsyncPool(tgzUtils.convertToZipWorker, {poolSize: 1}),
+      })).rejects.toThrow(`Unrecognized archive format`);
+    });
   });
 });

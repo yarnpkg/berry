@@ -145,6 +145,12 @@ async function * parseTar(tgz: Buffer) {
     passthrough.destroy(error);
   });
 
+  parser.on(`warn`, (code: string, message: string) => {
+    if (code === `TAR_BAD_ARCHIVE`) {
+      passthrough.destroy(new Error(message));
+    }
+  });
+
   parser.on(`close`, () => {
     if (!passthrough.destroyed) {
       passthrough.end();
