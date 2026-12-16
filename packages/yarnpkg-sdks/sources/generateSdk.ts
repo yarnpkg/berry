@@ -294,22 +294,26 @@ export class Wrapper {
     }
   }
 
-  async writePackageExports(packageExports: PackageExports = this.manifest.exports, requirePath = PortablePath.dot) {
+  async writePackageExports(packageExports: PackageExports = this.manifest.exports, requirePath = PortablePath.dot, isTypes = false) {
     if (typeof packageExports === `string`) {
       if (!packageExports.includes(`*`)) {
-        await this.writeFile(ppath.normalize(packageExports as PortablePath), {requirePath});
+        if (isTypes) {
+          await this.writeTypes(ppath.normalize(packageExports as PortablePath), {requirePath});
+        } else {
+          await this.writeFile(ppath.normalize(packageExports as PortablePath), {requirePath});
+        }
       }
     } else if (Array.isArray(packageExports)) {
       await Promise.all(
-        packageExports.map(packageExport => this.writePackageExports(packageExport, requirePath)),
+        packageExports.map(packageExport => this.writePackageExports(packageExport, requirePath, isTypes)),
       );
     } else if (packageExports !== null) {
       await Promise.all(
         Object.entries(packageExports).map(async ([key, value]) => {
           if (key.startsWith(`.`)) {
-            await this.writePackageExports(value, key as PortablePath);
+            await this.writePackageExports(value, key as PortablePath, isTypes);
           } else {
-            await this.writePackageExports(value, requirePath);
+            await this.writePackageExports(value, requirePath, isTypes || key === `types` || key.startsWith(`types@`));
           }
         }),
       );
@@ -352,6 +356,13 @@ export class Wrapper {
     this.paths.set(relPackagePath, relProjectPath);
 
     return absWrapperPath;
+  }
+
+  async writeTypes(relPackagePath: PortablePath, options: {requirePath?: PortablePath} = {}) {
+    const moduleReqPath = ppath.join(this.name, options.requirePath ?? relPackagePath);
+
+    // Declaration files can't contain the runtime wrapper, so we just point to the real module
+    return await this.writeRaw(relPackagePath, `export * from ${JSON.stringify(moduleReqPath)};\n`);
   }
 
   async writeRaw(relPackagePath: PortablePath, content: string, options: {mode?: number} = {}) {

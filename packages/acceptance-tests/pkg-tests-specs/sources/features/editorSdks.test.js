@@ -83,6 +83,51 @@ describe(`Features`, () => {
       }),
     );
 
+    test(
+      `it shouldn't write runtime code into the declaration files referenced by the exports`,
+      makeTemporaryEnv({
+        dependencies: {
+          [`eslint`]: `file:./my-eslint`,
+        },
+      }, async ({path, run, source}) => {
+        const manifestPath = ppath.join(path, `my-eslint/package.json`);
+        const runtimePath = ppath.join(path, `my-eslint/lib/config-api.js`);
+        const typesPath = ppath.join(path, `my-eslint/lib/types/config-api.d.ts`);
+
+        await xfs.mkdirpPromise(ppath.dirname(typesPath));
+        await xfs.writeFilePromise(runtimePath, `module.exports = {};`);
+        await xfs.writeFilePromise(typesPath, `export const config: {};`);
+
+        await xfs.writeJsonPromise(manifestPath, {
+          name: `eslint`,
+          version: `1.0.0`,
+          exports: {
+            [`./config`]: {
+              types: `./lib/types/config-api.d.ts`,
+              default: `./lib/config-api.js`,
+            },
+          },
+        });
+
+        await run(`install`);
+        await sdks([`base`], path);
+
+        const sdkPath = ppath.join(path, `.yarn/sdks/eslint`);
+
+        await expect(xfs.readJsonPromise(ppath.join(sdkPath, `package.json`))).resolves.toMatchObject({
+          exports: {
+            [`./config`]: {
+              types: `./lib/types/config-api.d.ts`,
+              default: `./lib/config-api.js`,
+            },
+          },
+        });
+
+        await expect(xfs.readFilePromise(ppath.join(sdkPath, `lib/types/config-api.d.ts`), `utf8`)).resolves.toEqual(`export * from "eslint/config";\n`);
+        await expect(xfs.readFilePromise(ppath.join(sdkPath, `lib/config-api.js`), `utf8`)).resolves.toContain(`absRequire(\`eslint/config\`)`);
+      }),
+    );
+
     /**
      * Example messages matching '/\.zip\\//' within "send(msg)" - https://hastebin.com/zosibaseki
      * Note that no messages were found matching '/^zip:\\/\\//' were found within "onMessage(message)"
