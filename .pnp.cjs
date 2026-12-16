@@ -37581,7 +37581,7 @@ async function copyImpl(prelayout, postlayout, destinationFs, destination, sourc
       postlayout.push(() => destinationFs.lutimesPromise(destination, atime, mtime));
       updated = true;
     }
-    if (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511)) {
+    if (!sourceStat.isSymbolicLink() && (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511))) {
       postlayout.push(() => destinationFs.chmodPromise(destination, sourceStat.mode & 511));
       updated = true;
     }
@@ -38586,6 +38586,18 @@ class ProxiedFS extends FakeFS {
   ftruncateSync(fd, len) {
     return this.baseFs.ftruncateSync(fd, len);
   }
+  async fsyncPromise(fd) {
+    return this.baseFs.fsyncPromise(fd);
+  }
+  fsyncSync(fd) {
+    return this.baseFs.fsyncSync(fd);
+  }
+  async fdatasyncPromise(fd) {
+    return this.baseFs.fdatasyncPromise(fd);
+  }
+  fdatasyncSync(fd) {
+    return this.baseFs.fdatasyncSync(fd);
+  }
   watch(p, a, b) {
     return this.baseFs.watch(
       this.mapToBase(p),
@@ -39013,6 +39025,22 @@ class NodeFS extends BasePortableFakeFS {
   }
   ftruncateSync(fd, len) {
     return this.realFs.ftruncateSync(fd, len);
+  }
+  async fsyncPromise(fd) {
+    return await new Promise((resolve, reject) => {
+      this.realFs.fsync(fd, this.makeCallback(resolve, reject));
+    });
+  }
+  fsyncSync(fd) {
+    return this.realFs.fsyncSync(fd);
+  }
+  async fdatasyncPromise(fd) {
+    return await new Promise((resolve, reject) => {
+      this.realFs.fdatasync(fd, this.makeCallback(resolve, reject));
+    });
+  }
+  fdatasyncSync(fd) {
+    return this.realFs.fdatasyncSync(fd);
   }
   watch(p, a, b) {
     return this.realFs.watch(
@@ -39716,6 +39744,42 @@ class MountFS extends BasePortableFakeFS {
     const [mountFs, realFd] = entry;
     return mountFs.ftruncateSync(realFd, len);
   }
+  async fsyncPromise(fd) {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.fsyncPromise(fd);
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw EBADF(`fsync`);
+    const [mountFs, realFd] = entry;
+    return mountFs.fsyncPromise(realFd);
+  }
+  fsyncSync(fd) {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.fsyncSync(fd);
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw EBADF(`fsyncSync`);
+    const [mountFs, realFd] = entry;
+    return mountFs.fsyncSync(realFd);
+  }
+  async fdatasyncPromise(fd) {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.fdatasyncPromise(fd);
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw EBADF(`fdatasync`);
+    const [mountFs, realFd] = entry;
+    return mountFs.fdatasyncPromise(realFd);
+  }
+  fdatasyncSync(fd) {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.fdatasyncSync(fd);
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw EBADF(`fdatasyncSync`);
+    const [mountFs, realFd] = entry;
+    return mountFs.fdatasyncSync(realFd);
+  }
   watch(p, a, b) {
     return this.makeCallSync(p, () => {
       return this.baseFs.watch(
@@ -40066,13 +40130,21 @@ class FileHandle {
   createWriteStream(options) {
     return this[kBaseFs].createWriteStream(null, { ...options, fd: this.fd });
   }
-  // FIXME: Missing FakeFS version
-  datasync() {
-    throw new Error(`Method not implemented.`);
+  async datasync() {
+    try {
+      this[kRef](this.datasync);
+      return await this[kBaseFs].fdatasyncPromise(this.fd);
+    } finally {
+      this[kUnref]();
+    }
   }
-  // FIXME: Missing FakeFS version
-  sync() {
-    throw new Error(`Method not implemented.`);
+  async sync() {
+    try {
+      this[kRef](this.sync);
+      return await this[kBaseFs].fsyncPromise(this.fd);
+    } finally {
+      this[kUnref]();
+    }
   }
   async read(bufferOrOptions, offsetOrOptions, length, position) {
     try {
@@ -42592,6 +42664,21 @@ class ZipFS extends BasePortableFakeFS {
   }
   ftruncateSync(fd, len) {
     return this.truncateSync(this.fdToPath(fd, `ftruncateSync`), len);
+  }
+  // Changes to an archive are only written to disk when the archive itself
+  // is saved, so there's nothing to flush for a single entry; we still
+  // validate the descriptor so that closed or unknown ones are rejected.
+  async fsyncPromise(fd) {
+    this.fdToPath(fd, `fsync`);
+  }
+  fsyncSync(fd) {
+    this.fdToPath(fd, `fsyncSync`);
+  }
+  async fdatasyncPromise(fd) {
+    this.fdToPath(fd, `fdatasync`);
+  }
+  fdatasyncSync(fd) {
+    this.fdToPath(fd, `fdatasyncSync`);
   }
   watch(p, a, b) {
     let persistent;

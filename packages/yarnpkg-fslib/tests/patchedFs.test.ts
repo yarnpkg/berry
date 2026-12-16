@@ -695,6 +695,36 @@ describe(`patchedFs`, () => {
     });
   });
 
+  it(`should support FileHandle.sync and FileHandle.datasync`, async () => {
+    const patchedFs = extendFs(fs, new PosixFS(new ZipOpenFS({baseFs: new NodeFS()})));
+
+    await xfs.mktempPromise(async dir => {
+      const filepath = npath.join(npath.fromPortablePath(dir), `foo.txt`);
+
+      const fd = await patchedFs.promises.open(filepath, `w`);
+      await fd.write(`foo`);
+      await expect(fd.sync()).resolves.toBeUndefined();
+      await expect(fd.datasync()).resolves.toBeUndefined();
+      await fd.close();
+
+      await expect(patchedFs.promises.readFile(filepath, `utf8`)).resolves.toEqual(`foo`);
+
+      await expect(fd.sync()).rejects.toMatchObject({
+        code: `EBADF`,
+        syscall: `sync`,
+      });
+    });
+  });
+
+  it(`should support FileHandle.sync and FileHandle.datasync inside zip archives`, async () => {
+    const patchedFs = extendFs(fs, new PosixFS(new ZipOpenFS({baseFs: new NodeFS()})));
+
+    const fd = await patchedFs.promises.open(npath.fromPortablePath(ZIP_FILE), `r`);
+    await expect(fd.sync()).resolves.toBeUndefined();
+    await expect(fd.datasync()).resolves.toBeUndefined();
+    await fd.close();
+  });
+
   it(`should support FileHandle.readLines`, async () => {
     const patchedFs = extendFs(fs, new PosixFS(new NodeFS()));
 

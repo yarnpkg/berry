@@ -362,6 +362,24 @@ describe(`ZipFS`, () => {
     zipFs.discardAndClose();
   });
 
+  it(`should support fsync and fdatasync`, async () => {
+    const zipFs = new ZipFS();
+
+    const fd = zipFs.openSync(`/foo.txt` as PortablePath, `w`);
+
+    expect(() => zipFs.fsyncSync(fd)).not.toThrow();
+    expect(() => zipFs.fdatasyncSync(fd)).not.toThrow();
+    await expect(zipFs.fsyncPromise(fd)).resolves.toBeUndefined();
+    await expect(zipFs.fdatasyncPromise(fd)).resolves.toBeUndefined();
+
+    zipFs.closeSync(fd);
+
+    expect(() => zipFs.fsyncSync(fd)).toThrow(/EBADF/);
+    await expect(zipFs.fdatasyncPromise(fd)).rejects.toThrow(/EBADF/);
+
+    zipFs.discardAndClose();
+  });
+
   it(`should support watchFile and unwatchFile`, () => {
     const zipFs = new ZipFS();
 
