@@ -119,7 +119,7 @@ const IGNORED_ENV_VARIABLES = new Set([
   `ignoreCwd`,
 ]);
 
-export const TAG_REGEXP = /^(?!v)[a-z0-9._-]+$/i;
+export const TAG_REGEXP = /^[a-z0-9._-]+$/i;
 
 export const ENVIRONMENT_PREFIX = `yarn_`;
 export const DEFAULT_RC_FILENAME = `.yarnrc.yml` as Filename;

@@ -153,6 +153,20 @@ describe(`Commands`, () => {
     );
 
     test(
+      `it should resolve a tag starting with v and preserve a v-prefixed semver range`,
+      makeTemporaryEnv({}, async ({path, run}) => {
+        await run(`add`, `no-deps-backward-tags@v13-lts`, `no-deps@v1`);
+
+        await expect(xfs.readJsonPromise(ppath.join(path, Filename.manifest))).resolves.toMatchObject({
+          dependencies: {
+            [`no-deps-backward-tags`]: `1.0.0-rc.1`,
+            [`no-deps`]: `v1`,
+          },
+        });
+      }),
+    );
+
+    test(
       `it should add a new regular dependency to the current project (fixed tag)`,
       makeTemporaryEnv({}, async ({path, run, source}) => {
         await run(`add`, `-F`, `no-deps@latest`);

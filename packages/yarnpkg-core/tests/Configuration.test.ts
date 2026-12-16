@@ -44,6 +44,7 @@ describe(`TAG_REGEXP`, () => {
     `latest`,
     `next`,
     `legacy_v1`,
+    `v13-lts`,
   ];
 
   it(`should allow all valid tags`, () => {
