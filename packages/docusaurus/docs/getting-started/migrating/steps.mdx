@@ -18,7 +18,9 @@ Note that those commands only need to be run once for the whole project and will
 
 ## Migration steps
 
-1. Make sure you're using Node 18+
+1. Make sure you're using Node 18+ and check that `corepack --version` runs.
+   If Corepack isn't installed, see the [Corepack step in the installation guide](/getting-started/install)
+   and choose a Corepack release compatible with your Node.js version. Official Node.js 25 and later releases don't bundle Corepack.
 2. Run <CommandLineHighlight type={`inlineCode`} lines={[{type: `command`, command: {name: `corepack`, path: [`enable`], argv: [`enable`]}, split: false, tooltip: null, tokens: [{type: `path`, segmentIndex: 0, text: `enable`}]}]}/> to activate [Corepack](https://nodejs.org/api/corepack.html)
 2. Go into your project directory
 3. Run `yarn set version berry`
