@@ -46,18 +46,20 @@ export function satisfiesWithPrereleases(version: string | null, range: string, 
   if (semverRange.test(semverVersion))
     return true;
 
-  if (semverVersion.prerelease)
-    semverVersion.prerelease = [];
+  // Prereleases can satisfy comparators that don't mention one, so we compare
+  // them as their release version. Comparators with an explicit prerelease
+  // (such as `>=1.0.0-rc.2`) keep it, since lower prereleases aren't supported.
+  // See https://github.com/yarnpkg/berry/pull/1748#discussion_r475268862
+  const releaseVersion = new semver.SemVer(semverVersion.version, semverRange);
+  releaseVersion.prerelease = [];
 
   // A range has multiple sets of comparators. A version must satisfy all
   // comparators in a set and at least one set to satisfy the range.
   return semverRange.set.some(comparatorSet => {
-    for (const comparator of comparatorSet)
-      if (comparator.semver.prerelease)
-        comparator.semver.prerelease = [];
-
     return comparatorSet.every(comparator => {
-      return comparator.test(semverVersion);
+      return comparator.semver.prerelease?.length
+        ? comparator.test(semverVersion)
+        : comparator.test(releaseVersion);
     });
   });
 }

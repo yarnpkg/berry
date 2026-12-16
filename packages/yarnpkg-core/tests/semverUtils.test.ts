@@ -38,6 +38,14 @@ const SPECS: Specs = [
   [`^1.0.0`, `2.0.0-rc1`, false],
   [`^1.2.3-rc2`, `2.0.0`, false],
 
+  // An explicit prerelease lower bound rejects older prereleases of the same version
+  [`^8.0.0-alpha.14`, `8.0.0-alpha.1`, false],
+  [`>=8.0.0-alpha.14`, `8.0.0-alpha.1`, false],
+  [`^8.0.0-alpha.14`, `8.0.0-alpha.14`, true],
+  [`^8.0.0-alpha.14`, `8.0.0-alpha.20`, true],
+  [`^8.0.0-alpha.14`, `8.0.0`, true],
+  [`^8.0.0-alpha.14`, `8.1.0-beta.1`, true],
+
   // These are important: false positives with fixed ranges
   [`1.0.0-alpha.37`, `1.0.0-alpha.39`, false],
   [`1.0.0-rc2`, `1.0.0-rc4`, false],
