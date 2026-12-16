@@ -1,7 +1,7 @@
 import {Configuration, nodeUtils}                                              from '@yarnpkg/core';
 import {FakeFS, PortablePath, NodeFS, ppath, xfs, npath, constants, statUtils} from '@yarnpkg/fslib';
 import {ZipCompression, ZipFS}                                                 from '@yarnpkg/libzip';
-import {PassThrough, Readable}                                                 from 'stream';
+import {Readable}                                                              from 'stream';
 import * as tar                                                                from 'tar';
 
 import {AsyncPool, TaskPool, WorkerPool}                                       from './TaskPool';
@@ -133,30 +133,8 @@ export async function convertToZip(tgz: Buffer, opts: ConvertToZipOptions = {}) 
 }
 
 async function * parseTar(tgz: Buffer) {
-  const parser = new tar.Parser();
-
-  const passthrough = new PassThrough({objectMode: true, autoDestroy: true, emitClose: true});
-
-  parser.on(`entry`, (entry: tar.ReadEntry) => {
-    passthrough.write(entry);
-  });
-
-  parser.on(`error`, error => {
-    passthrough.destroy(error);
-  });
-
-  parser.on(`close`, () => {
-    if (!passthrough.destroyed) {
-      passthrough.end();
-    }
-  });
-
-  parser.end(tgz);
-
-  for await (const entry of passthrough) {
-    const it = entry as tar.ReadEntry;
-    yield it;
-    it.resume();
+  for await (const entry of tar.entries(tgz)) {
+    yield entry;
   }
 }
 
@@ -207,7 +185,7 @@ export async function extractArchiveTo<T extends FakeFS<PortablePath>>(tgz: Buff
       case `File`: {
         targetFs.mkdirpSync(ppath.dirname(mappedPath), {chmod: 0o755, utimes: [constants.SAFE_TIME, constants.SAFE_TIME]});
 
-        targetFs.writeFileSync(mappedPath, await miscUtils.bufferStream(entry as unknown as Readable), {mode});
+        targetFs.writeFileSync(mappedPath, await miscUtils.bufferStream(Readable.fromWeb(entry.body)), {mode});
         targetFs.utimesSync(mappedPath, constants.SAFE_TIME, constants.SAFE_TIME);
       } break;
 
