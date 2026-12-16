@@ -9,6 +9,8 @@ export enum RegistryType {
   PUBLISH_REGISTRY = `npmPublishRegistry`,
 }
 
+// A union rather than an enum: TypeScript loads this package through its real path and virtual ones, and two copies of an enum are different types
+export type TrustPolicyGate = `off` | `no-remove`;
 
 export interface MapLike {
   get(key: string): any;
@@ -110,28 +112,32 @@ export function getMinimalAgeGate(ident: Ident | null, {configuration}: {configu
   return configuration.get(`npmMinimalAgeGate`);
 }
 
+export function getTrustPolicyGate(ident: Ident, {configuration}: {configuration: Configuration}): TrustPolicyGate {
+  return getScopeConfiguration(ident.scope, {configuration})?.get(`npmTrustPolicyGate`) ?? configuration.get(`npmTrustPolicyGate`);
+}
+
 /**
- * A version is a trust downgrade when it has no provenance attestation while
- * a version published before it had one, which is what a publish from a stolen
- * token looks like on a package that normally publishes from CI.
+ * Whether a version has no provenance attestation while a version published
+ * before it had one, which is what a publish from a stolen token looks like
+ * on a package that normally publishes from CI.
  */
-function isTrustDowngrade({version, publishTimes, versions}: Pick<IsPackageApprovedOptions, `version` | `publishTimes` | `versions`>) {
-  if (!versions || versions[version]?.dist?.attestations)
+function isProvenanceRemoved({version, publishTimes, versions}: Pick<IsPackageApprovedOptions, `version` | `publishTimes` | `versions`>) {
+  if (!versions || versions[version]?.dist?.attestations?.provenance)
     return false;
 
   // Like the age gate, a version without a publish date can't be checked, so it gets quarantined
   const versionTime = publishTimes?.[version];
   if (typeof versionTime === `undefined`)
-    return Object.values(versions).some(other => other.dist?.attestations);
+    return Object.values(versions).some(other => other.dist?.attestations?.provenance);
 
   return Object.entries(versions).some(([otherVersion, other]) => {
     const otherTime = publishTimes?.[otherVersion];
-    return other.dist?.attestations && typeof otherTime !== `undefined` && new Date(otherTime) < new Date(versionTime);
+    return other.dist?.attestations?.provenance && typeof otherTime !== `undefined` && new Date(otherTime) < new Date(versionTime);
   });
 }
 
 function shouldBeQuarantined({configuration, ident, version, publishTimes, versions}: IsPackageApprovedOptions) {
-  if (configuration.get(`npmTrustPolicyGate`) && isTrustDowngrade({version, publishTimes, versions}))
+  if (getTrustPolicyGate(ident, {configuration}) === `no-remove` && isProvenanceRemoved({version, publishTimes, versions}))
     return true;
 
   const minimalAgeGate = getMinimalAgeGate(ident, {configuration});

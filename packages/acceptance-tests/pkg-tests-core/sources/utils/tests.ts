@@ -252,6 +252,7 @@ const RELEASE_DATE_PACKAGES: Record<string, Record<string, number | string>> = {
 // Versions that the registry reports as published with a provenance attestation
 const ATTESTED_VERSIONS: Record<string, Array<string>> = {
   "provenance-downgrade": [`1.1.0`],
+  "@scoped/release-date": [`1.0.0`],
 };
 
 export const validLogins = {

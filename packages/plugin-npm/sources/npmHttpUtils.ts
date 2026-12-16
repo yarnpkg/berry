@@ -296,7 +296,7 @@ export type PackageMetadata = {
   } & {
     dist: {
       tarball: string;
-      attestations?: unknown;
+      attestations?: {provenance?: unknown};
     };
   }>;
   time?: Record<string, string>;

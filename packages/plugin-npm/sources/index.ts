@@ -75,6 +75,12 @@ const scopablePackageGateSettings = {
     unit: DurationUnit.MINUTES,
     default: `1d`,
   },
+  npmTrustPolicyGate: {
+    description: `If 'no-remove', package versions without provenance attestations won't be considered for installation when an earlier version had one`,
+    type: SettingsType.STRING,
+    values: [`off`, `no-remove`],
+    default: `off`,
+  },
 } satisfies Record<string, SettingsDefinition>;
 
 const globalOnlyPackageGateSettings = {
@@ -83,11 +89,6 @@ const globalOnlyPackageGateSettings = {
     type: SettingsType.STRING,
     isArray: true,
     default: [],
-  },
-  npmTrustPolicyGate: {
-    description: `If true, package versions without provenance attestations won't be considered for installation when an earlier version had one`,
-    type: SettingsType.BOOLEAN,
-    default: false,
   },
 } satisfies Record<string, SettingsDefinition>;
 
@@ -103,7 +104,7 @@ declare module '@yarnpkg/core' {
 
     npmMinimalAgeGate: number;
     npmPreapprovedPackages: Array<string>;
-    npmTrustPolicyGate: boolean;
+    npmTrustPolicyGate: npmConfigUtils.TrustPolicyGate;
 
     npmScopes:  Map<string, miscUtils.ToMapValue<{
       npmAlwaysAuth: boolean;
@@ -114,6 +115,7 @@ declare module '@yarnpkg/core' {
       npmRegistryServer: string;
 
       npmMinimalAgeGate: number;
+      npmTrustPolicyGate: npmConfigUtils.TrustPolicyGate | null;
     }>>;
     npmRegistries: Map<string, miscUtils.ToMapValue<{
       npmAlwaysAuth: boolean;
@@ -140,6 +142,8 @@ const plugin: Plugin = {
           ...authSettings,
           ...registrySettings,
           ...scopablePackageGateSettings,
+          // Unset by default, otherwise any scope with an entry would turn off the global gate
+          npmTrustPolicyGate: {...scopablePackageGateSettings.npmTrustPolicyGate, default: null},
         },
       },
     },

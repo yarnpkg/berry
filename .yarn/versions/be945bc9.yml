@@ -1,8 +1,8 @@
 releases:
+  "@yarnpkg/cli": minor
   "@yarnpkg/plugin-npm": minor
 
 declined:
-  - "@yarnpkg/cli"
   - "@yarnpkg/core"
   - "@yarnpkg/plugin-compat"
   - "@yarnpkg/plugin-constraints"

@@ -27,9 +27,9 @@ Yarn 4.12 introduced `npmMinimalAgeGate` to restrict packages installed on your 
 
 ## Trust policy gate
 
-When `npmTrustPolicyGate` is set to `true`, Yarn won't install a package version that was published without a [provenance attestation](https://docs.npmjs.com/generating-provenance-statements) if an earlier version of the same package had one. Packages that publish from CI usually keep their provenance from one release to the next, so a release that suddenly lacks it may have been published with a stolen token. When the newest matching version is affected, Yarn falls back to an older one that passes the check.
+When `npmTrustPolicyGate` is set to `no-remove`, Yarn won't install a package version that was published without a [provenance attestation](https://docs.npmjs.com/generating-provenance-statements) if an earlier version of the same package had one. Packages that publish from CI usually keep their provenance from one release to the next, so a release that suddenly lacks it may have been published with a stolen token. When the newest matching version is affected, Yarn falls back to an older one that passes the check.
 
-A package can legitimately lose its provenance, for example when a maintenance branch is still published by hand. Add such versions to `npmPreapprovedPackages` to install them anyway.
+A package can legitimately lose its provenance, for example when a maintenance branch is still published by hand. Add such versions to `npmPreapprovedPackages` to install them anyway, or set `npmTrustPolicyGate` in an `npmScopes` entry to use a different value for a whole scope.
 
 ## Hardened mode
 
