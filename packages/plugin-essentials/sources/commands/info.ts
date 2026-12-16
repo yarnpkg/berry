@@ -237,12 +237,16 @@ export default class InfoCommand extends BaseCommand {
 
         const fetchResult = await fetcher.fetch(pkg, fetcherOptions);
 
+        const findManifest = pkg.reference.startsWith(`link:`) ? Manifest.tryFind : Manifest.find;
         let manifest;
         try {
-          manifest = await Manifest.find(fetchResult.prefixPath, {baseFs: fetchResult.packageFs});
+          manifest = await findManifest(fetchResult.prefixPath, {baseFs: fetchResult.packageFs});
         } finally {
           fetchResult.releaseFs?.();
         }
+
+        if (manifest === null)
+          return;
 
         registerData(`Manifest`, {
           [`License`]: formatUtils.tuple(formatUtils.Type.NO_HINT, manifest.license),
