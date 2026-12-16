@@ -10118,7 +10118,8 @@ const RAW_RUNTIME_STATE =
           ]],\
           ["fast-glob", "npm:3.3.2"],\
           ["got", "patch:got@npm%3A11.8.2#~/.yarn/patches/got-npm-11.8.2-c1eb105458.patch::version=11.8.2&hash=15933f"],\
-          ["hpagent", "npm:1.2.0"],\
+          ["http-proxy-agent", "npm:7.0.2"],\
+          ["https-proxy-agent", "npm:7.0.6"],\
           ["micromatch", "npm:4.0.5"],\
           ["p-limit", "npm:2.2.0"],\
           ["rollup", "npm:2.59.0"],\
@@ -25997,15 +25998,6 @@ const RAW_RUNTIME_STATE =
           ["obuf", "npm:1.1.2"],\
           ["readable-stream", "npm:2.3.6"],\
           ["wbuf", "npm:1.7.3"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["hpagent", [\
-      ["npm:1.2.0", {\
-        "packageLocation": "./.yarn/cache/hpagent-npm-1.2.0-0f725aa4fe-bad186449d.zip/node_modules/hpagent/",\
-        "packageDependencies": [\
-          ["hpagent", "npm:1.2.0"]\
         ],\
         "linkType": "HARD"\
       }]\
