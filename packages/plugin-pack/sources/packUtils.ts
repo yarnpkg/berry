@@ -231,30 +231,40 @@ export async function genPackList(workspace: Workspace) {
   }
 
   const hasExplicitFileList = workspace.manifest.files !== null;
+  const listedPaths = new Set<PortablePath>();
   if (hasExplicitFileList) {
     ignoreList.reject.push(`/*`);
 
     for (const pattern of workspace.manifest.files!) {
-      addIgnorePattern(ignoreList.accept, pattern, {cwd: PortablePath.root});
+      const filePattern = addIgnorePattern(ignoreList.accept, pattern, {cwd: PortablePath.root});
+      if (filePattern?.startsWith(`/`) && ppath.dirname(filePattern as PortablePath) !== PortablePath.root && !mm.scan(filePattern).isGlob) {
+        listedPaths.add(filePattern as PortablePath);
+      }
     }
   }
 
   return await walk(workspace.cwd, {
     hasExplicitFileList,
+    listedPaths,
     globalList,
     ignoreList,
   });
 }
 
-async function walk(initialCwd: PortablePath, {hasExplicitFileList, globalList, ignoreList}: {hasExplicitFileList: boolean, globalList: IgnoreList, ignoreList: IgnoreList}) {
+async function walk(initialCwd: PortablePath, {hasExplicitFileList, listedPaths, globalList, ignoreList}: {hasExplicitFileList: boolean, listedPaths: Set<PortablePath>, globalList: IgnoreList, ignoreList: IgnoreList}) {
   const list: Array<PortablePath> = [];
+  const ignoreDescendants = {accept: [], reject: [`**/*`]};
 
   const cwdFs = new JailFS(initialCwd);
-  const cwdList: Array<[PortablePath, Array<IgnoreList>]> = [[PortablePath.root, [ignoreList]]];
+  const rootLists = [ignoreList];
+  // A listed directory overrides the manifest's root wildcard, but still inherits ignore files.
+  const listedRootLists = listedPaths.size > 0 ? [{...ignoreList, reject: []}] : rootLists;
+  const cwdList: Array<[PortablePath, Array<IgnoreList>, Array<IgnoreList>]> = [[PortablePath.root, rootLists, listedRootLists]];
 
   while (cwdList.length > 0) {
-    const [cwd, ignoreLists] = cwdList.pop()!;
+    const [cwd, inheritedLists, listedLists] = cwdList.pop()!;
     const stat = await cwdFs.lstatPromise(cwd);
+    const ignoreLists = stat.isDirectory() && listedPaths.has(cwd) ? listedLists : inheritedLists;
 
     if (isIgnored(cwd, {globalList, ignoreLists: stat.isDirectory() ? null : ignoreLists}))
       continue;
@@ -278,15 +288,16 @@ async function walk(initialCwd: PortablePath, {hasExplicitFileList, globalList, 
           ? await loadIgnoreList(cwdFs, cwd, `.gitignore` as Filename)
           : null;
 
-      let nextIgnoreLists = localIgnoreList !== null
-        ? [localIgnoreList].concat(ignoreLists)
-        : ignoreLists;
-
-      if (isIgnored(cwd, {globalList, ignoreLists}))
-        nextIgnoreLists = [...ignoreLists, {accept: [], reject: [`**/*`]}];
+      const forChildren = (lists: Array<IgnoreList>) => {
+        if (isIgnored(cwd, {globalList, ignoreLists: lists}))
+          return [...lists, ignoreDescendants];
+        return localIgnoreList !== null ? [localIgnoreList, ...lists] : lists;
+      };
+      const nextIgnoreLists = forChildren(ignoreLists);
+      const nextListedLists = listedLists === ignoreLists ? nextIgnoreLists : forChildren(listedLists);
 
       for (const entry of entries) {
-        cwdList.push([ppath.resolve(cwd, entry), nextIgnoreLists]);
+        cwdList.push([ppath.resolve(cwd, entry), nextIgnoreLists, nextListedLists]);
       }
     } else if (stat.isFile() || stat.isSymbolicLink()) {
       list.push(ppath.relative(PortablePath.root, cwd));
@@ -329,9 +340,11 @@ function addIgnorePattern(target: Array<string>, pattern: string, {cwd}: {cwd: P
   const trimed = pattern.trim();
 
   if (trimed === `` || trimed[0] === `#`)
-    return;
+    return null;
 
-  target.push(normalizePattern(trimed, {cwd}));
+  const normalized = normalizePattern(trimed, {cwd});
+  target.push(normalized);
+  return normalized;
 }
 
 enum MatchType {
