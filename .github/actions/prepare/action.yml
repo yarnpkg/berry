@@ -36,6 +36,7 @@ runs:
       shell: bash
 
     - uses: actions/cache@v4
+      if: github.event_name != 'pull_request'
       with:
         path: |
           ${{ steps.global-path.outputs.globalFolder }}/cache
