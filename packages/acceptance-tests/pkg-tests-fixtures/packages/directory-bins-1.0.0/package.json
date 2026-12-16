@@ -1,0 +1,8 @@
+{
+    "name": "directory-bins",
+    "version": "1.0.0",
+    "bin": {
+        "directory-bins": "./bin/cli.js",
+        "directory-bins-nested": "./bin/nested"
+    }
+}
