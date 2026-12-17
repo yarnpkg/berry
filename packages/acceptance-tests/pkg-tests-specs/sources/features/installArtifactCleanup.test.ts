@@ -1,5 +1,10 @@
 import {Filename, PortablePath, npath, ppath, xfs} from '@yarnpkg/fslib';
+import nodeModule                                  from 'module';
 import {pathToFileURL}                             from 'url';
+
+// Same check as Yarn: the ESM loader is preloaded with `?register` when it can register its hooks by itself
+const {register, registerHooks} = nodeModule as typeof nodeModule & {register?: unknown, registerHooks?: unknown};
+const PRELOADS_ESM_LOADER = typeof registerHooks === `function` || typeof register === `function`;
 
 const lsStore = async (path: PortablePath) => {
   return await xfs.readdirPromise(`${path}/${Filename.nodeModules}/.store` as PortablePath);
@@ -79,9 +84,12 @@ describe(`Install Artifact Cleanup`, () => {
             await run(`install`);
 
             const hook = `--require ${JSON.stringify(npath.fromPortablePath(ppath.join(path, Filename.pnpCjs)))}`;
-            // Node.js 28 removed `--experimental-loader`; the loader is preloaded there
-            const esmLoaderFlag = process.allowedNodeEnvironmentFlags.has(`--experimental-loader`) ? `--experimental-loader` : `--import`;
-            const esmLoader = `${esmLoaderFlag} ${JSON.stringify(pathToFileURL(npath.fromPortablePath(ppath.join(path, Filename.pnpEsmLoader))).href)}`;
+            const esmLoaderUrl = pathToFileURL(npath.fromPortablePath(ppath.join(path, Filename.pnpEsmLoader)));
+            const esmLoaderFlag = PRELOADS_ESM_LOADER ? `--import` : `--experimental-loader`;
+            if (PRELOADS_ESM_LOADER)
+              esmLoaderUrl.search = `register`;
+
+            const esmLoader = `${esmLoaderFlag} ${JSON.stringify(esmLoaderUrl.href)}`;
 
             const env = {
               NODE_OPTIONS: `${hook} ${esmLoader}`,

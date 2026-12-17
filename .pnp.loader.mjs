@@ -1,13 +1,15 @@
 /* eslint-disable */
 // @ts-nocheck
 
+import { URL as URL$1, fileURLToPath, pathToFileURL } from 'url';
 import esmModule, { createRequire, isBuiltin } from 'module';
 import fs from 'fs';
-import { URL as URL$1, fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 import { createHash } from 'crypto';
 import { EOL } from 'os';
 import assert from 'assert';
+
+const URL = Number(process.versions.node.split('.', 1)[0]) < 20 ? URL$1 : globalThis.URL;
 
 const SAFE_TIME = 456789e3;
 
@@ -121,7 +123,7 @@ async function copyImpl(prelayout, postlayout, destinationFs, destination, sourc
       postlayout.push(() => destinationFs.lutimesPromise(destination, atime, mtime));
       updated = true;
     }
-    if (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511)) {
+    if (!sourceStat.isSymbolicLink() && (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511))) {
       postlayout.push(() => destinationFs.chmodPromise(destination, sourceStat.mode & 511));
       updated = true;
     }
@@ -1426,8 +1428,6 @@ class VirtualFS extends ProxiedFS {
   }
 }
 
-const URL = Number(process.versions.node.split('.', 1)[0]) < 20 ? URL$1 : globalThis.URL;
-
 const [major, minor, patch] = process.versions.node.split(`.`).map((value) => parseInt(value, 10));
 const WATCH_MODE_MESSAGE_USES_ARRAYS = major > 19 || major === 19 && minor >= 2 || major === 18 && minor >= 13;
 const HAS_LAZY_LOADED_TRANSLATORS = major === 20 && minor < 6 || major === 19 && minor >= 3;
@@ -2145,8 +2145,25 @@ if (!HAS_LAZY_LOADED_TRANSLATORS) {
 
 const resolve = resolve$1;
 const load = load$1;
-const { registerHooks } = esmModule;
-if (typeof registerHooks === `function` && !process.allowedNodeEnvironmentFlags.has(`--experimental-loader`))
-  registerHooks({ resolve: resolveSync, load: loadSync });
+const { register, registerHooks } = esmModule;
+const selfUrl = new URL(import.meta.url);
+if (typeof register !== `function`) {
+  if (typeof registerHooks === `function`) {
+    registerHooks({ resolve: resolveSync, load: loadSync });
+  }
+} else if (selfUrl.searchParams.has(`register`)) {
+  selfUrl.search = ``;
+  const { emitWarning } = process;
+  process.emitWarning = function(warning, ...args) {
+    if (args[1] !== `DEP0205` && args[0]?.code !== `DEP0205`) {
+      emitWarning.call(this, warning, ...args);
+    }
+  };
+  try {
+    register(selfUrl.href);
+  } finally {
+    process.emitWarning = emitWarning;
+  }
+}
 
 export { load, resolve };
