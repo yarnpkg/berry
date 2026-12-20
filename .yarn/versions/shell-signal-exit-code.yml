@@ -22,6 +22,7 @@ declined:
   - "@yarnpkg/plugin-interactive-tools"
   - "@yarnpkg/plugin-jsr"
   - "@yarnpkg/plugin-link"
+  - "@yarnpkg/plugin-nm"
   - "@yarnpkg/plugin-npm"
   - "@yarnpkg/plugin-npm-cli"
   - "@yarnpkg/plugin-pack"
