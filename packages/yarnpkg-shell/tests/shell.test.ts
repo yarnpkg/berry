@@ -203,6 +203,34 @@ describe(`Shell`, () => {
       });
     });
 
+    ifNotWin32It(`should exit with 128 + signal number when a command is ended by a signal`, async () => {
+      await expectResult(bufferResult(
+        `node -e "process.kill(process.pid, 'SIGINT')"`,
+      ), {
+        exitCode: 130,
+      });
+
+      await expectResult(bufferResult(
+        `node -e "process.kill(process.pid, 'SIGTERM')"`,
+      ), {
+        exitCode: 143,
+      });
+
+      await expectResult(bufferResult(
+        `node -e "process.kill(process.pid, 'SIGHUP')"`,
+      ), {
+        exitCode: 129,
+      });
+    });
+
+    ifNotWin32It(`should forward a command's own exit code even when it matches a signal code`, async () => {
+      await expectResult(bufferResult(
+        `node -e "process.exit(130)"`,
+      ), {
+        exitCode: 130,
+      });
+    });
+
     it(`should shortcut the right branch of a '||' when the left branch succeeds`, async () => {
       await expectResult(bufferResult(
         `true || echo failed`,
