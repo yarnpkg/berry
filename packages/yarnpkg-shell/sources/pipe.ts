@@ -1,5 +1,6 @@
 import {ChildProcess}                               from 'child_process';
 import crossSpawn                                   from 'cross-spawn';
+import {constants}                                  from 'os';
 import {PassThrough, Readable, Transform, Writable} from 'stream';
 import {StringDecoder}                              from 'string_decoder';
 
@@ -100,7 +101,7 @@ export function makeProcess(name: string, args: Array<string>, opts: ShellOption
           }
         });
 
-        child.on(`close`, code => {
+        child.on(`close`, (code, signal) => {
           activeChildren.delete(child);
 
           if (activeChildren.size === 0) {
@@ -111,7 +112,11 @@ export function makeProcess(name: string, args: Array<string>, opts: ShellOption
           if (code !== null) {
             resolve(code);
           } else {
-            resolve(129);
+            const signalNumber = signal !== null
+              ? constants.signals[signal]
+              : undefined;
+
+            resolve(signalNumber !== undefined ? 128 + signalNumber : 129);
           }
         });
       }),
