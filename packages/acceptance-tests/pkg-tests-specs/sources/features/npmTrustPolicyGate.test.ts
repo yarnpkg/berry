@@ -5,7 +5,8 @@ const {
 } = require(`pkg-tests-core`);
 
 describe(`Features`, () => {
-  // provenance-downgrade@1.1.0 has a provenance attestation; 1.0.0 (older) and 1.2.0 (newer) don't
+  // provenance-downgrade@1.1.0 has a provenance attestation and 1.0.0 was published before it. The versions published
+  // after it don't have one: 1.1.2 (which has other attestations), 1.2.0, and 1.0.1 (published last). 1.1.1 has no publish date.
   describe(`npmTrustPolicyGate`, () => {
     test(
       `it should install the newest version when the gate is disabled`,
@@ -79,6 +80,63 @@ describe(`Features`, () => {
         });
       }),
     );
+
+    test(
+      `it should skip a release of an older line published after a version with provenance`,
+      makeTemporaryEnv({}, {
+        npmTrustPolicyGate: `no-remove`,
+      }, async ({run, source}) => {
+        await run(`add`, `provenance-downgrade@~1.0.0`);
+
+        await expect(source(`require('provenance-downgrade/package.json')`)).resolves.toMatchObject({
+          version: `1.0.0`,
+        });
+      }),
+    );
+
+    test(
+      `it should refuse a version without a publish date when another version has provenance`,
+      makeTemporaryEnv({}, {
+        npmTrustPolicyGate: `no-remove`,
+        npmMinimalAgeGate: 0,
+      }, async ({run}) => {
+        await expect(run(`add`, `provenance-downgrade@1.1.1`)).rejects.toThrowError(`All versions satisfying "1.1.1" are quarantined`);
+      }),
+    );
+
+    test(
+      `it should only count provenance attestations`,
+      makeTemporaryEnv({}, {
+        npmTrustPolicyGate: `no-remove`,
+      }, async ({run}) => {
+        await expect(run(`add`, `provenance-downgrade@1.1.2`)).rejects.toThrowError(`All versions satisfying "1.1.2" are quarantined`);
+      }),
+    );
+
+    // provenance-prerelease@1.0.0-rc.1 has a provenance attestation; 1.0.0-rc.2 and 1.0.0, published after it, don't
+    describe(`prereleases`, () => {
+      test(
+        `it should ignore prereleases when checking a stable version`,
+        makeTemporaryEnv({}, {
+          npmTrustPolicyGate: `no-remove`,
+        }, async ({run, source}) => {
+          await run(`add`, `provenance-prerelease@1.0.0`);
+
+          await expect(source(`require('provenance-prerelease/package.json')`)).resolves.toMatchObject({
+            version: `1.0.0`,
+          });
+        }),
+      );
+
+      test(
+        `it should compare a prerelease with the prereleases published before it`,
+        makeTemporaryEnv({}, {
+          npmTrustPolicyGate: `no-remove`,
+        }, async ({run}) => {
+          await expect(run(`add`, `provenance-prerelease@1.0.0-rc.2`)).rejects.toThrowError(`All versions satisfying "1.0.0-rc.2" are quarantined`);
+        }),
+      );
+    });
 
     // @scoped/release-date@1.0.0 has a provenance attestation; the versions published after it don't
     describe(`npmScopes override`, () => {

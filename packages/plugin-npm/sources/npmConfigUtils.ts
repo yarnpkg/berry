@@ -1,5 +1,6 @@
 import {Configuration, Manifest, Ident, structUtils, semverUtils} from '@yarnpkg/core';
 import micromatch                                                 from 'micromatch';
+import semver                                                     from 'semver';
 
 import type {PackageMetadata}                                     from './npmHttpUtils';
 
@@ -125,14 +126,20 @@ function isProvenanceRemoved({version, publishTimes, versions}: Pick<IsPackageAp
   if (!versions || versions[version]?.dist?.attestations?.provenance)
     return false;
 
-  // Like the age gate, a version without a publish date can't be checked, so it gets quarantined
+  const isStable = semver.prerelease(version) === null;
   const versionTime = publishTimes?.[version];
-  if (typeof versionTime === `undefined`)
-    return Object.values(versions).some(other => other.dist?.attestations?.provenance);
 
   return Object.entries(versions).some(([otherVersion, other]) => {
+    // Like pnpm and Yarn 6, prereleases don't count when a stable version is checked
+    if (!other.dist?.attestations?.provenance || (isStable && semver.prerelease(otherVersion) !== null))
+      return false;
+
+    // Like the age gate, a version without a publish date can't be checked, so it gets quarantined
+    if (typeof versionTime === `undefined`)
+      return true;
+
     const otherTime = publishTimes?.[otherVersion];
-    return other.dist?.attestations?.provenance && typeof otherTime !== `undefined` && new Date(otherTime) < new Date(versionTime);
+    return typeof otherTime !== `undefined` && new Date(otherTime) < new Date(versionTime);
   });
 }
 
