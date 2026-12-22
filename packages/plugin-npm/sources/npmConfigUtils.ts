@@ -1,5 +1,8 @@
 import {Configuration, Manifest, Ident, structUtils, semverUtils} from '@yarnpkg/core';
 import micromatch                                                 from 'micromatch';
+import semver                                                     from 'semver';
+
+import type {PackageMetadata}                                     from './npmHttpUtils';
 
 export enum RegistryType {
   AUDIT_REGISTRY = `npmAuditRegistry`,
@@ -7,6 +10,8 @@ export enum RegistryType {
   PUBLISH_REGISTRY = `npmPublishRegistry`,
 }
 
+// A union rather than an enum: TypeScript loads this package through its real path and virtual ones, and two copies of an enum are different types
+export type TrustPolicyGate = `off` | `no-remove`;
 
 export interface MapLike {
   get(key: string): any;
@@ -108,7 +113,40 @@ export function getMinimalAgeGate(ident: Ident | null, {configuration}: {configu
   return configuration.get(`npmMinimalAgeGate`);
 }
 
-function shouldBeQuarantined({configuration, ident, version, publishTimes}: IsPackageApprovedOptions) {
+export function getTrustPolicyGate(ident: Ident, {configuration}: {configuration: Configuration}): TrustPolicyGate {
+  return getScopeConfiguration(ident.scope, {configuration})?.get(`npmTrustPolicyGate`) ?? configuration.get(`npmTrustPolicyGate`);
+}
+
+/**
+ * Whether a version has no provenance attestation while a version published
+ * before it had one, which is what a publish from a stolen token looks like
+ * on a package that normally publishes from CI.
+ */
+function isProvenanceRemoved({version, publishTimes, versions}: Pick<IsPackageApprovedOptions, `version` | `publishTimes` | `versions`>) {
+  if (!versions || versions[version]?.dist?.attestations?.provenance)
+    return false;
+
+  const isStable = semver.prerelease(version) === null;
+  const versionTime = publishTimes?.[version];
+
+  return Object.entries(versions).some(([otherVersion, other]) => {
+    // Like pnpm and Yarn 6, prereleases don't count when a stable version is checked
+    if (!other.dist?.attestations?.provenance || (isStable && semver.prerelease(otherVersion) !== null))
+      return false;
+
+    // Like the age gate, a version without a publish date can't be checked, so it gets quarantined
+    if (typeof versionTime === `undefined`)
+      return true;
+
+    const otherTime = publishTimes?.[otherVersion];
+    return typeof otherTime !== `undefined` && new Date(otherTime) < new Date(versionTime);
+  });
+}
+
+function shouldBeQuarantined({configuration, ident, version, publishTimes, versions}: IsPackageApprovedOptions) {
+  if (getTrustPolicyGate(ident, {configuration}) === `no-remove` && isProvenanceRemoved({version, publishTimes, versions}))
+    return true;
+
   const minimalAgeGate = getMinimalAgeGate(ident, {configuration});
 
   if (minimalAgeGate) {
@@ -151,6 +189,7 @@ export type IsPackageApprovedOptions = {
   ident: Ident;
   version: string;
   publishTimes?: Record<string, string>;
+  versions?: PackageMetadata[`versions`];
 };
 
 function isPreapproved({configuration, ident, version}: IsPackageApprovedOptions) {

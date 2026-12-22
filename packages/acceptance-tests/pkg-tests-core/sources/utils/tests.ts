@@ -242,6 +242,36 @@ const RELEASE_DATE_PACKAGES: Record<string, Record<string, number | string>> = {
     "2.0.0-beta.1": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
     "2.0.0-beta.2": new Date().toISOString(),
   },
+  // 1.0.1 was published after 1.1.0 and 1.2.0, and 1.1.1 has no publish date
+  "provenance-downgrade": {
+    "1.0.0": `2020-01-01T00:00:00.000Z`,
+    "1.1.0": `2021-01-01T00:00:00.000Z`,
+    "1.1.2": `2021-06-01T00:00:00.000Z`,
+    "1.2.0": `2022-01-01T00:00:00.000Z`,
+    "1.0.1": `2023-01-01T00:00:00.000Z`,
+  },
+  "provenance-prerelease": {
+    "1.0.0-rc.1": `2020-01-01T00:00:00.000Z`,
+    "1.0.0-rc.2": `2021-01-01T00:00:00.000Z`,
+    "1.0.0": `2022-01-01T00:00:00.000Z`,
+  },
+};
+
+const PROVENANCE_ATTESTATIONS = {provenance: {predicateType: `https://slsa.dev/provenance/v1`}};
+
+// The `dist.attestations` that the registry reports for some versions
+const ATTESTATIONS: Record<string, Record<string, object>> = {
+  "provenance-downgrade": {
+    "1.1.0": PROVENANCE_ATTESTATIONS,
+    // Attestations without provenance
+    "1.1.2": {url: `https://example.com/attestations/provenance-downgrade@1.1.2`},
+  },
+  "provenance-prerelease": {
+    "1.0.0-rc.1": PROVENANCE_ATTESTATIONS,
+  },
+  "@scoped/release-date": {
+    "1.0.0": PROVENANCE_ATTESTATIONS,
+  },
 };
 
 export const validLogins = {
@@ -505,6 +535,9 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
                     tarball: (localName === `unconventional-tarball` || localName === `private-unconventional-tarball`)
                       ? (await getPackageHttpArchivePath(name, version, {type})).replace(`/-/`, `/tralala/`)
                       : await getPackageHttpArchivePath(name, version, {type}),
+                    ...ATTESTATIONS[name]?.[version] && {
+                      attestations: ATTESTATIONS[name][version],
+                    },
                   },
                 }),
               };

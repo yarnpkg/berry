@@ -567,6 +567,14 @@
       "default": [],
       "examples": ["@scoped-package/*", "package", "package*", "package@^1.0.0", "package@1.0.0"]
     },
+    "npmTrustPolicyGate": {
+      "_package": "@yarnpkg/plugin-npm",
+      "title": "Define whether to reject package versions that lost the provenance attestation of earlier versions.",
+      "description": "Possible values are:\n\n- If `off` (the default), the provenance of package versions isn't checked.\n- If `no-remove`, a package version published without a provenance attestation won't be considered for installation when a version published before it had one, since such a version may have been published with a stolen npm token.\n\nPrereleases are ignored when checking a stable version. Versions listed in `npmPreapprovedPackages` bypass this check. This setting can be overridden on a per-scope basis using `npmScopes`.",
+      "type": "string",
+      "enum": ["off", "no-remove"],
+      "default": "off"
+    },
     "pnpmStoreFolder": {
       "_package": "@yarnpkg/plugin-pnpm",
       "title": "Path where the pnpm store will be stored",
@@ -707,6 +715,9 @@
             },
             "npmAuthToken": {
               "$ref": "#/properties/npmAuthToken"
+            },
+            "npmTrustPolicyGate": {
+              "$ref": "#/properties/npmTrustPolicyGate"
             }
           }
         }
