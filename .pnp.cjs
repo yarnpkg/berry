@@ -37581,7 +37581,7 @@ async function copyImpl(prelayout, postlayout, destinationFs, destination, sourc
       postlayout.push(() => destinationFs.lutimesPromise(destination, atime, mtime));
       updated = true;
     }
-    if (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511)) {
+    if (!sourceStat.isSymbolicLink() && (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511))) {
       postlayout.push(() => destinationFs.chmodPromise(destination, sourceStat.mode & 511));
       updated = true;
     }
@@ -38504,6 +38504,12 @@ class ProxiedFS extends FakeFS {
   unlinkSync(p) {
     return this.baseFs.unlinkSync(this.mapToBase(p));
   }
+  async futimesPromise(fd, atime, mtime) {
+    return this.baseFs.futimesPromise(fd, atime, mtime);
+  }
+  futimesSync(fd, atime, mtime) {
+    return this.baseFs.futimesSync(fd, atime, mtime);
+  }
   async utimesPromise(p, atime, mtime) {
     return this.baseFs.utimesPromise(this.mapToBase(p), atime, mtime);
   }
@@ -38881,6 +38887,14 @@ class NodeFS extends BasePortableFakeFS {
   }
   unlinkSync(p) {
     return this.realFs.unlinkSync(npath.fromPortablePath(p));
+  }
+  async futimesPromise(fd, atime, mtime) {
+    return await new Promise((resolve, reject) => {
+      this.realFs.futimes(fd, atime, mtime, this.makeCallback(resolve, reject));
+    });
+  }
+  futimesSync(fd, atime, mtime) {
+    return this.realFs.futimesSync(fd, atime, mtime);
   }
   async utimesPromise(p, atime, mtime) {
     return await new Promise((resolve, reject) => {
@@ -39540,6 +39554,24 @@ class MountFS extends BasePortableFakeFS {
       return mountFs.unlinkSync(subPath);
     });
   }
+  async futimesPromise(fd, atime, mtime) {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.futimesPromise(fd, atime, mtime);
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw EBADF(`futimes`);
+    const [mountFs, realFd] = entry;
+    return mountFs.futimesPromise(realFd, atime, mtime);
+  }
+  futimesSync(fd, atime, mtime) {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.futimesSync(fd, atime, mtime);
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw EBADF(`futimesSync`);
+    const [mountFs, realFd] = entry;
+    return mountFs.futimesSync(realFd, atime, mtime);
+  }
   async utimesPromise(p, atime, mtime) {
     return await this.makeCallPromise(p, async () => {
       return await this.baseFs.utimesPromise(p, atime, mtime);
@@ -40147,9 +40179,13 @@ class FileHandle {
       this[kUnref]();
     }
   }
-  // FIXME: Missing FakeFS version
-  utimes(atime, mtime) {
-    throw new Error(`Method not implemented.`);
+  async utimes(atime, mtime) {
+    try {
+      this[kRef](this.utimes);
+      return await this[kBaseFs].futimesPromise(this.fd, atime, mtime);
+    } finally {
+      this[kUnref]();
+    }
   }
   async writeFile(data, options) {
     try {
@@ -40260,6 +40296,7 @@ const SYNC_IMPLEMENTATIONS = /* @__PURE__ */ new Set([
   `linkSync`,
   `lstatSync`,
   `fstatSync`,
+  `futimesSync`,
   `lutimesSync`,
   `mkdirSync`,
   `openSync`,
@@ -40295,6 +40332,7 @@ const ASYNC_IMPLEMENTATIONS = /* @__PURE__ */ new Set([
   `copyFilePromise`,
   `linkPromise`,
   `fstatPromise`,
+  `futimesPromise`,
   `lstatPromise`,
   `lutimesPromise`,
   `mkdirPromise`,
@@ -42346,6 +42384,12 @@ class ZipFS extends BasePortableFakeFS {
     if (typeof index === `undefined`)
       throw EINVAL(`unlink '${p}'`);
     this.deleteEntry(resolvedP, index);
+  }
+  async futimesPromise(fd, atime, mtime) {
+    return this.utimesPromise(this.fdToPath(fd, `futimes`), atime, mtime);
+  }
+  futimesSync(fd, atime, mtime) {
+    return this.utimesSync(this.fdToPath(fd, `futimesSync`), atime, mtime);
   }
   async utimesPromise(p, atime, mtime) {
     return this.utimesSync(p, atime, mtime);

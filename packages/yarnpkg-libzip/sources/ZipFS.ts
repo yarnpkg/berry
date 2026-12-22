@@ -1112,6 +1112,14 @@ export class ZipFS extends BasePortableFakeFS {
     this.deleteEntry(resolvedP, index);
   }
 
+  async futimesPromise(fd: number, atime: Date | string | number, mtime: Date | string | number): Promise<void> {
+    return this.utimesPromise(this.fdToPath(fd, `futimes`), atime, mtime);
+  }
+
+  futimesSync(fd: number, atime: Date | string | number, mtime: Date | string | number): void {
+    return this.utimesSync(this.fdToPath(fd, `futimesSync`), atime, mtime);
+  }
+
   async utimesPromise(p: PortablePath, atime: Date | string | number, mtime: Date | string | number) {
     return this.utimesSync(p, atime, mtime);
   }

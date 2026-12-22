@@ -121,7 +121,7 @@ async function copyImpl(prelayout, postlayout, destinationFs, destination, sourc
       postlayout.push(() => destinationFs.lutimesPromise(destination, atime, mtime));
       updated = true;
     }
-    if (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511)) {
+    if (!sourceStat.isSymbolicLink() && (destinationStat === null || (destinationStat.mode & 511) !== (sourceStat.mode & 511))) {
       postlayout.push(() => destinationFs.chmodPromise(destination, sourceStat.mode & 511));
       updated = true;
     }
@@ -810,6 +810,12 @@ class ProxiedFS extends FakeFS {
   unlinkSync(p) {
     return this.baseFs.unlinkSync(this.mapToBase(p));
   }
+  async futimesPromise(fd, atime, mtime) {
+    return this.baseFs.futimesPromise(fd, atime, mtime);
+  }
+  futimesSync(fd, atime, mtime) {
+    return this.baseFs.futimesSync(fd, atime, mtime);
+  }
   async utimesPromise(p, atime, mtime) {
     return this.baseFs.utimesPromise(this.mapToBase(p), atime, mtime);
   }
@@ -1187,6 +1193,14 @@ class NodeFS extends BasePortableFakeFS {
   }
   unlinkSync(p) {
     return this.realFs.unlinkSync(npath.fromPortablePath(p));
+  }
+  async futimesPromise(fd, atime, mtime) {
+    return await new Promise((resolve, reject) => {
+      this.realFs.futimes(fd, atime, mtime, this.makeCallback(resolve, reject));
+    });
+  }
+  futimesSync(fd, atime, mtime) {
+    return this.realFs.futimesSync(fd, atime, mtime);
   }
   async utimesPromise(p, atime, mtime) {
     return await new Promise((resolve, reject) => {

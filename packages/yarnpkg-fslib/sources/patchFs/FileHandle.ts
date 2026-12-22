@@ -247,9 +247,13 @@ export class FileHandle<P extends Path> {
     }
   }
 
-  // FIXME: Missing FakeFS version
-  utimes(atime: string | number | Date, mtime: string | number | Date): Promise<void> {
-    throw new Error(`Method not implemented.`);
+  async utimes(atime: string | number | Date, mtime: string | number | Date): Promise<void> {
+    try {
+      this[kRef](this.utimes);
+      return await this[kBaseFs].futimesPromise(this.fd, atime, mtime);
+    } finally {
+      this[kUnref]();
+    }
   }
 
   async writeFile(

@@ -1025,4 +1025,38 @@ describe(`ZipFS`, () => {
 
     zipFs.discardAndClose();
   });
+
+  it(`should support futimes`, async () => {
+    const zipFs = new ZipFS();
+    const file = `/foo.txt` as PortablePath;
+
+    zipFs.writeFileSync(file, `foo`);
+    const fd = zipFs.openSync(file, `r+`);
+
+    zipFs.futimesSync(fd, 1000, 2000);
+    expect(zipFs.statSync(file).mtimeMs).toEqual(2000 * 1000);
+
+    await zipFs.futimesPromise(fd, 3000, 4000);
+    expect(zipFs.statSync(file).mtimeMs).toEqual(4000 * 1000);
+
+    zipFs.closeSync(fd);
+
+    expect(() => zipFs.futimesSync(fd, 1000, 2000)).toThrow(`EBADF`);
+    await expect(zipFs.futimesPromise(fd, 1000, 2000)).rejects.toMatchObject({code: `EBADF`});
+
+    zipFs.discardAndClose();
+  });
+
+  it(`should reject futimes on a read-only archive`, () => {
+    const source = new ZipFS();
+    source.writeFileSync(`/foo.txt` as PortablePath, `foo`);
+
+    const zipFs = new ZipFS(source.getBufferAndClose(), {readOnly: true});
+    const fd = zipFs.openSync(`/foo.txt` as PortablePath, `r`);
+
+    expect(() => zipFs.futimesSync(fd, 1000, 2000)).toThrow(`EROFS`);
+
+    zipFs.closeSync(fd);
+    zipFs.discardAndClose();
+  });
 });

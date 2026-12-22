@@ -238,6 +238,14 @@ export class NoFS extends FakeFS<PortablePath> {
     throw makeError();
   }
 
+  async futimesPromise(): Promise<never> {
+    throw makeError();
+  }
+
+  futimesSync(): never {
+    throw makeError();
+  }
+
   async utimesPromise(): Promise<never> {
     throw makeError();
   }

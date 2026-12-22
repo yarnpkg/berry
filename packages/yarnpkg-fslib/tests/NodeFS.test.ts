@@ -152,4 +152,34 @@ describe(`NodeFS`, () => {
       expect((nodeFs.statSync(p)).mode & 0o777).toBe(0o744);
     });
   });
+
+  it(`should support futimesPromise`, async () => {
+    await xfs.mktempPromise(async dir => {
+      const p = ppath.join(dir, `foo.txt`);
+      await nodeFs.writeFilePromise(p, ``);
+
+      const fd = await nodeFs.openPromise(p, `r+`);
+      await nodeFs.futimesPromise(fd, 1000, 2000);
+      await nodeFs.closePromise(fd);
+
+      const stat = await nodeFs.statPromise(p);
+      expect(stat.atimeMs).toEqual(1000 * 1000);
+      expect(stat.mtimeMs).toEqual(2000 * 1000);
+    });
+  });
+
+  it(`should support futimesSync`, () => {
+    xfs.mktempSync(dir => {
+      const p = ppath.join(dir, `foo.txt`);
+      nodeFs.writeFileSync(p, ``);
+
+      const fd = nodeFs.openSync(p, `r+`);
+      nodeFs.futimesSync(fd, 1000, 2000);
+      nodeFs.closeSync(fd);
+
+      const stat = nodeFs.statSync(p);
+      expect(stat.atimeMs).toEqual(1000 * 1000);
+      expect(stat.mtimeMs).toEqual(2000 * 1000);
+    });
+  });
 });

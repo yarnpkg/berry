@@ -238,6 +238,14 @@ export abstract class ProxiedFS<P extends Path, IP extends Path> extends FakeFS<
     return this.baseFs.unlinkSync(this.mapToBase(p));
   }
 
+  async futimesPromise(fd: number, atime: Date | string | number, mtime: Date | string | number): Promise<void> {
+    return this.baseFs.futimesPromise(fd, atime, mtime);
+  }
+
+  futimesSync(fd: number, atime: Date | string | number, mtime: Date | string | number): void {
+    return this.baseFs.futimesSync(fd, atime, mtime);
+  }
+
   async utimesPromise(p: P, atime: Date | string | number, mtime: Date | string | number) {
     return this.baseFs.utimesPromise(this.mapToBase(p), atime, mtime);
   }
