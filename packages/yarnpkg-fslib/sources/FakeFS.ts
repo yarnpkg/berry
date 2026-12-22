@@ -289,6 +289,9 @@ export abstract class FakeFS<P extends Path> {
   abstract unlinkPromise(p: P): Promise<void>;
   abstract unlinkSync(p: P): void;
 
+  abstract futimesPromise(fd: number, atime: Date | string | number, mtime: Date | string | number): Promise<void>;
+  abstract futimesSync(fd: number, atime: Date | string | number, mtime: Date | string | number): void;
+
   abstract utimesPromise(p: P, atime: Date | string | number, mtime: Date | string | number): Promise<void>;
   abstract utimesSync(p: P, atime: Date | string | number, mtime: Date | string | number): void;
 

@@ -383,6 +383,16 @@ export class NodeFS extends BasePortableFakeFS {
     return this.realFs.unlinkSync(npath.fromPortablePath(p));
   }
 
+  async futimesPromise(fd: number, atime: Date | string | number, mtime: Date | string | number): Promise<void> {
+    return await new Promise<void>((resolve, reject) => {
+      this.realFs.futimes(fd, atime, mtime, this.makeCallback(resolve, reject));
+    });
+  }
+
+  futimesSync(fd: number, atime: Date | string | number, mtime: Date | string | number): void {
+    return this.realFs.futimesSync(fd, atime, mtime);
+  }
+
   async utimesPromise(p: PortablePath, atime: Date | string | number, mtime: Date | string | number) {
     return await new Promise<void>((resolve, reject) => {
       this.realFs.utimes(npath.fromPortablePath(p), atime, mtime, this.makeCallback(resolve, reject));

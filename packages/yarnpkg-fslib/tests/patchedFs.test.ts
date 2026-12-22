@@ -724,4 +724,53 @@ describe(`patchedFs`, () => {
       await fd.close();
     });
   });
+
+  it(`should support FileHandle.utimes`, async () => {
+    const patchedFs = extendFs(fs, new PosixFS(new NodeFS()));
+
+    await xfs.mktempPromise(async dir => {
+      const p = npath.join(npath.fromPortablePath(dir), `foo.txt`);
+
+      const fd = await patchedFs.promises.open(p, `w`);
+      await fd.utimes(new Date(1000 * 1000), new Date(2000 * 1000));
+      await fd.close();
+
+      const stat = await patchedFs.promises.stat(p);
+      expect(stat.atimeMs).toEqual(1000 * 1000);
+      expect(stat.mtimeMs).toEqual(2000 * 1000);
+
+      await expect(fd.utimes(1000, 2000)).rejects.toMatchObject({
+        code: `EBADF`,
+        syscall: `utimes`,
+      });
+    });
+  });
+
+  it(`should support FileHandle.utimes and futimes on files within a zip archive`, async () => {
+    await xfs.mktempPromise(async dir => {
+      const zipPath = ppath.join(dir, `archive.zip`);
+      const zipFs = new ZipFS(zipPath, {create: true});
+      await zipFs.writeFilePromise(`/foo.txt` as PortablePath, `foo`);
+      zipFs.saveAndClose();
+
+      const zipOpenFs = new ZipOpenFS({baseFs: new NodeFS()});
+      const patchedFs = extendFs(fs, new PosixFS(zipOpenFs));
+      const p = npath.join(npath.fromPortablePath(zipPath), `foo.txt`);
+
+      const fd = await patchedFs.promises.open(p, `r+`);
+
+      await fd.utimes(1000, 2000);
+      expect((await fd.stat()).mtimeMs).toEqual(2000 * 1000);
+
+      patchedFs.futimesSync(fd.fd, 3000, 4000);
+      expect((await fd.stat()).mtimeMs).toEqual(4000 * 1000);
+
+      await promisify(patchedFs.futimes)(fd.fd, 5000, 6000);
+      expect((await fd.stat()).mtimeMs).toEqual(6000 * 1000);
+
+      await fd.close();
+
+      zipOpenFs.saveAndClose();
+    });
+  });
 });

@@ -431,6 +431,14 @@ export class PortableNodeModulesFS extends FakeFS<PortablePath> {
     return this.baseFs.unlinkSync(this.resolveDirOrFilePath(p));
   }
 
+  async futimesPromise(fd: number, atime: Date | string | number, mtime: Date | string | number): Promise<void> {
+    return this.baseFs.futimesPromise(this.resolveDirOrFilePath(fd), atime, mtime);
+  }
+
+  futimesSync(fd: number, atime: Date | string | number, mtime: Date | string | number): void {
+    return this.baseFs.futimesSync(this.resolveDirOrFilePath(fd), atime, mtime);
+  }
+
   async utimesPromise(p: PortablePath, atime: Date | string | number, mtime: Date | string | number) {
     return await this.baseFs.utimesPromise(this.resolveDirOrFilePath(p), atime, mtime);
   }

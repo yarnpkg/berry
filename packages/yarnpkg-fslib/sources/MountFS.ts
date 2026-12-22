@@ -688,6 +688,30 @@ export class MountFS<MountedFS extends MountableFS> extends BasePortableFakeFS {
     });
   }
 
+  async futimesPromise(fd: number, atime: Date | string | number, mtime: Date | string | number): Promise<void> {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.futimesPromise(fd, atime, mtime);
+
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw errors.EBADF(`futimes`);
+
+    const [mountFs, realFd] = entry;
+    return mountFs.futimesPromise(realFd, atime, mtime);
+  }
+
+  futimesSync(fd: number, atime: Date | string | number, mtime: Date | string | number): void {
+    if ((fd & MOUNT_MASK) !== this.magic)
+      return this.baseFs.futimesSync(fd, atime, mtime);
+
+    const entry = this.fdMap.get(fd);
+    if (typeof entry === `undefined`)
+      throw errors.EBADF(`futimesSync`);
+
+    const [mountFs, realFd] = entry;
+    return mountFs.futimesSync(realFd, atime, mtime);
+  }
+
   async utimesPromise(p: PortablePath, atime: Date | string | number, mtime: Date | string | number) {
     return await this.makeCallPromise(p, async () => {
       return await this.baseFs.utimesPromise(p, atime, mtime);
