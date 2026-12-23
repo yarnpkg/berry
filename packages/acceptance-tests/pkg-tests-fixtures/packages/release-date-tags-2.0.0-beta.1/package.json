@@ -1,0 +1,11 @@
+{
+    "name": "release-date-tags",
+    "version": "2.0.0-beta.1",
+    "bin": "./bin.js",
+    "dist-tags": {
+        "latest": "1.1.0",
+        "next": "1.2.0",
+        "beta": "2.0.0-beta.2",
+        "stable": "1.0.0"
+    }
+}

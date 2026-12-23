@@ -1,0 +1,7 @@
+{
+    "name": "dotbin-alias",
+    "version": "1.0.0",
+    "dependencies": {
+        ".bin": "npm:dotbin-payload@1.0.0"
+    }
+}

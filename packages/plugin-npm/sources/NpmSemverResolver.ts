@@ -11,6 +11,7 @@ import * as npmHttpUtils                                                        
 
 const NODE_GYP_IDENT = structUtils.makeIdent(null, `node-gyp`);
 const NODE_GYP_MATCH = /\b(node-gyp|prebuild-install)\b/;
+const NODE_GYP_INSTALL_SCRIPTS = [`preinstall`, `install`, `postinstall`];
 
 /**
  * Returns the versions from `versions` that satisfy the given range.
@@ -123,16 +124,37 @@ export class NpmSemverResolver implements Resolver {
     if (range === null)
       throw new Error(`Expected a valid range, got ${descriptor.range.slice(PROTOCOL.length)}`);
 
-    const candidates = miscUtils.mapAndFilter(locators, locator => {
+    const candidates: Array<{locator: Locator, version: semverUtils.SemVer}> = [];
+
+    for (const locator of locators) {
       if (locator.identHash !== descriptor.identHash)
-        return miscUtils.mapAndFilter.skip;
+        continue;
 
       const parsedRange = structUtils.tryParseRange(locator.reference, {requireProtocol: PROTOCOL});
       if (!parsedRange)
-        return miscUtils.mapAndFilter.skip;
+        continue;
 
-      return {locator, version: new semverUtils.SemVer(parsedRange.selector)};
-    });
+      // The archive url is where the package will be fetched from, so a locator
+      // bound to one only satisfies the descriptor if it's the url the registry
+      // serves for this version. Otherwise a lockfile could pass the
+      // `--check-resolutions` check while pointing the fetch anywhere.
+      if (parsedRange.params?.__archiveUrl) {
+        const registryData = await npmHttpUtils.getPackageMetadata(locator, {
+          cache: opts.fetchOptions?.cache,
+          project: opts.project,
+          version: parsedRange.selector,
+        });
+
+        if (!Object.hasOwn(registryData.versions, parsedRange.selector))
+          continue;
+
+        if (registryData.versions[parsedRange.selector].dist?.tarball !== parsedRange.params.__archiveUrl) {
+          continue;
+        }
+      }
+
+      candidates.push({locator, version: new semverUtils.SemVer(parsedRange.selector)});
+    }
 
     // Route the candidate selection through the same helper as `getCandidates`
     // so the `*`-only-prerelease case (see issue #6469) resolves consistently
@@ -177,10 +199,15 @@ export class NpmSemverResolver implements Resolver {
     // Manually add node-gyp dependency if there is a script using it and not already set
     // This is because the npm registry will automatically add a `node-gyp rebuild` install script
     // in the metadata if there is not already an install script and a binding.gyp file exists.
-    // Also, node-gyp is not always set as a dependency in packages, so it will also be added if used in scripts.
-    if (!manifest.dependencies.has(NODE_GYP_IDENT.identHash) && !manifest.peerDependencies.has(NODE_GYP_IDENT.identHash)) {
+    // Also, node-gyp is not always set as a dependency in packages, so it will also be added
+    // if used in package scripts that may be reached from an install lifecycle script.
+    if (
+      !manifest.dependencies.has(NODE_GYP_IDENT.identHash) &&
+      !manifest.peerDependencies.has(NODE_GYP_IDENT.identHash) &&
+      NODE_GYP_INSTALL_SCRIPTS.some(scriptName => manifest.scripts.has(scriptName))
+    ) {
       for (const value of manifest.scripts.values()) {
-        if (value.match(NODE_GYP_MATCH)) {
+        if (NODE_GYP_MATCH.test(value)) {
           manifest.dependencies.set(NODE_GYP_IDENT.identHash, structUtils.makeDescriptor(NODE_GYP_IDENT, `latest`));
           break;
         }

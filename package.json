@@ -6,7 +6,6 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@arcanis/sherlock": "^2.0.3",
     "@eslint/config-inspector": "^0.5.0",
     "@types/jest": "^28.1.6",
     "@types/micromatch": "^4.0.1",
@@ -63,11 +62,6 @@
     "test:lint": "eslint --max-warnings 0 .",
     "test:unit": "jest",
     "typecheck:all": "tsc -p ."
-  },
-  "sherlock": {
-    "requireList": [
-      "scripts/actions/sherlock-prepare.js"
-    ]
   },
   "repository": {
     "type": "git",

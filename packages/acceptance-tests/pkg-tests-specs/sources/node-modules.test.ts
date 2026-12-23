@@ -199,6 +199,81 @@ describe(`Node_Modules`, () => {
     ),
   );
 
+  test(`should prefer a declared binary even when a hoisted scope is visited first`,
+    makeTemporaryEnv(
+      {
+        dependencies: {
+          [`@fixture/anchor`]: `npm:no-deps@1.0.0`,
+          [`has-bin-entries`]: `2.0.0`,
+          [`one-dep-alias-bins`]: `1.0.0`,
+        },
+      },
+      {nodeLinker: `node-modules`},
+      async ({path, run}) => {
+        await run(`install`);
+
+        const state = parseSyml(await xfs.readFilePromise(ppath.join(path, `node_modules/.yarn-state.yml` as PortablePath), `utf8`));
+        const root = Object.values<any>(state).find(({locations}) => locations?.includes(``));
+        expect(root?.bin?.[`.`]?.[`has-bin-entries-with-relative-require`]).toBe(`has-bin-entries/bin-with-relative-require.js`);
+      },
+    ),
+  );
+
+  test(`should prefer a declared binary in child workspaces and nested dependencies`,
+    makeTemporaryEnv(
+      {
+        private: true,
+        workspaces: [`packages/*`],
+        dependencies: {
+          [`@fixture/anchor`]: `npm:no-deps@2.0.0`,
+          [`@fixture/old`]: `npm:no-deps@1.0.0`,
+          [`has-bin-entries`]: `1.0.0`,
+          [`one-dep-alias-bins`]: `npm:no-deps@1.0.0`,
+          [`nested-pkg`]: `file:./nested-pkg`,
+        },
+      },
+      {
+        nodeLinker: `node-modules`,
+        nmHoistingLimits: `workspaces`,
+      },
+      async ({path, run}) => {
+        await writeJson(`${path}/packages/child/package.json`, {
+          dependencies: {
+            [`@fixture/anchor`]: `npm:no-deps@1.0.0`,
+            [`has-bin-entries`]: `2.0.0`,
+            [`one-dep-alias-bins`]: `1.0.0`,
+          },
+        });
+        await writeJson(`${path}/packages/named/package.json`, {
+          name: `named-child`,
+          dependencies: {
+            [`@fixture/anchor`]: `npm:no-deps@1.0.0`,
+            [`has-bin-entries`]: `2.0.0`,
+            [`one-dep-alias-bins`]: `1.0.0`,
+          },
+        });
+        await writeJson(`${path}/nested-pkg/package.json`, {
+          name: `nested-pkg`,
+          version: `1.0.0`,
+          dependencies: {
+            [`@fixture/anchor`]: `npm:no-deps@1.0.0`,
+            [`has-bin-entries`]: `2.0.0`,
+            [`one-dep-alias-bins`]: `1.0.0`,
+          },
+        });
+
+        await run(`install`);
+
+        const state = parseSyml(await xfs.readFilePromise(ppath.join(path, `node_modules/.yarn-state.yml` as PortablePath), `utf8`));
+        const root = Object.values<any>(state).find(({locations}) => locations?.includes(``));
+        for (const owner of [`packages/child`, `packages/named`, `node_modules/nested-pkg`]) {
+          expect(xfs.existsSync(ppath.join(path, `${owner}/node_modules/@fixture/old` as PortablePath))).toBe(true);
+          expect(root?.bin?.[owner]?.[`has-bin-entries-with-relative-require`]).toBe(`has-bin-entries/bin-with-relative-require.js`);
+        }
+      },
+    ),
+  );
+
   testIf(() => process.platform === `win32` && typeof process.env.MSYSTEM !== `undefined`,
     `should generate .bin shims that run from MSYS2 shells without argument path conversion`,
     makeTemporaryEnv(
@@ -1631,6 +1706,58 @@ describe(`Node_Modules`, () => {
           expect(await xfs.readFilePromise(ppath.resolve(path, `node_modules/dep/index.js` as PortablePath), `utf8`)).toEqual(content);
           expect(await xfs.readFilePromise(ppath.resolve(path2, `node_modules/dep2/index.js` as PortablePath), `utf8`)).toEqual(content);
         });
+      },
+    ),
+  );
+
+  test(`should succeed when concurrent installs write the same store index in nmMode: hardlinks-global`,
+    makeTemporaryEnv(
+      {},
+      {
+        nodeLinker: `node-modules`,
+        nmMode: `hardlinks-global`,
+        // Each project has its own cache, because concurrent installs that write the
+        // same archive to a shared cache fail on Windows before they reach the store
+        enableGlobalCache: false,
+        enableMirror: false,
+      },
+      async ({path, run}) => {
+        const PROJECT_COUNT = 4;
+        const DEPENDENCY_COUNT = 100;
+
+        const dependencies: Record<string, string> = {};
+        for (let i = 0; i < DEPENDENCY_COUNT; i++)
+          dependencies[`dep${i}`] = `file:./dep${i}`;
+
+        // Identical packages give the same checksum in every project, so all the
+        // installs below write the same store index for each of them
+        const projectPaths = [path];
+        for (let i = 1; i < PROJECT_COUNT; i++)
+          projectPaths.push(await xfs.mktempPromise());
+
+        for (const projectPath of projectPaths) {
+          await writeJson(ppath.join(projectPath, Filename.manifest), {dependencies});
+          await xfs.writeFilePromise(ppath.join(projectPath, Filename.rc), `nodeLinker: node-modules\nnmMode: hardlinks-global\nenableGlobalCache: false\nenableMirror: false\n`);
+
+          for (let i = 0; i < DEPENDENCY_COUNT; i++) {
+            await writeJson(ppath.join(projectPath, `dep${i}/package.json` as PortablePath), {
+              name: `dep${i}`,
+              version: `1.0.0`,
+            });
+            await xfs.writeFilePromise(ppath.join(projectPath, `dep${i}/index.js` as PortablePath), `module.exports = ${i};\n`);
+          }
+        }
+
+        await Promise.all(projectPaths.map(projectPath => run(`install`, {cwd: projectPath})));
+
+        for (const projectPath of projectPaths) {
+          for (let i = 0; i < DEPENDENCY_COUNT; i++) {
+            expect(await xfs.readFilePromise(ppath.join(projectPath, `node_modules/dep${i}/index.js` as PortablePath), `utf8`)).toEqual(`module.exports = ${i};\n`);
+          }
+        }
+
+        const storeEntries = await xfs.readdirPromise(ppath.join(path, `.yarn/global/store/v1` as PortablePath));
+        expect(storeEntries.filter(entry => entry.endsWith(`.tmp`))).toEqual([]);
       },
     ),
   );

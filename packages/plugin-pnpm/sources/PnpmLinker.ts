@@ -250,6 +250,10 @@ class PnpmInstaller implements Installer {
         if (typeof depSrcPaths === `undefined`)
           throw new Error(`Assertion failed: Expected the package to have been registered (${structUtils.stringifyLocator(dependency)})`);
 
+        // Names such as `..` would make us write outside of node_modules
+        if ((descriptor.scope !== null && !structUtils.isValidIdentPart(descriptor.scope)) || !structUtils.isValidIdentPart(descriptor.name))
+          throw new Error(`Assertion failed: Invalid package name (${structUtils.stringifyIdent(descriptor)})`);
+
         const name = structUtils.stringifyIdent(descriptor) as PortablePath;
         this.registerPackageMapDependency(packageMapNode, name, targetDependency);
 

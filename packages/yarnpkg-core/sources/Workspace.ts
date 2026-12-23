@@ -120,7 +120,8 @@ export class Workspace {
     if (this.cwd === this.project.cwd) {
       return `root-workspace`;
     } else {
-      return `${ppath.basename(this.cwd)}` || `unnamed-workspace`;
+      // Backslashes aren't allowed in idents (they're path separators on Windows)
+      return `${ppath.basename(this.cwd).replace(/\\/g, `-`)}` || `unnamed-workspace`;
     }
   }
 

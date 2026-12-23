@@ -1,0 +1,8 @@
+{
+    "name": "backslash-alias",
+    "version": "1.0.0",
+    "dependencies": {
+        "..\\..\\backslash-alias-pwn": "npm:no-deps@1.0.0",
+        "@backslash\\..\\..\\..\\pwn/foo": "npm:no-deps@1.0.0"
+    }
+}

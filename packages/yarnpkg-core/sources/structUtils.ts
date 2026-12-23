@@ -54,6 +54,22 @@ export function makeLocator(ident: Ident, reference: string): Locator {
 }
 
 /**
+ * Returns whether the given string can be used as the scope or the name of an
+ * ident. Linkers turn idents into paths (for instance
+ * `node_modules/@scope/name`), so their parts can't be special path segments
+ * or contain path separators (`\` being one on Windows).
+ *
+ * @param part The scope (without the `@` prefix) or the name of an ident
+ */
+export function isValidIdentPart(part: string) {
+  return part !== `` && part !== `.` && part !== `..` && !part.includes(`/`) && !part.includes(`\\`);
+}
+
+function isValidIdentParts(scope: string | null, name: string) {
+  return (scope === null || isValidIdentPart(scope)) && isValidIdentPart(name);
+}
+
+/**
  * Turns a compatible source to an ident. You won't really have to use this
  * function since by virtue of structural inheritance all descriptors and
  * locators are already valid idents.
@@ -360,6 +376,9 @@ export function tryParseIdent(string: string): Ident | null {
     ? scope
     : null;
 
+  if (!isValidIdentParts(realScope, name))
+    return null;
+
   return makeIdent(realScope, name);
 }
 
@@ -406,6 +425,9 @@ export function tryParseDescriptor(string: string, strict: boolean = false): Des
   const realScope = typeof scope !== `undefined`
     ? scope
     : null;
+
+  if (!isValidIdentParts(realScope, name))
+    return null;
 
   const realRange = typeof range !== `undefined`
     ? range
@@ -456,6 +478,9 @@ export function tryParseLocator(string: string, strict: boolean = false): Locato
   const realScope = typeof scope !== `undefined`
     ? scope
     : null;
+
+  if (!isValidIdentParts(realScope, name))
+    return null;
 
   const realReference = typeof reference !== `undefined`
     ? reference

@@ -1,24 +1,24 @@
-import BrowserOnly                                                                                                                                                                from '@docusaurus/BrowserOnly';
-import {DocsSidebarProvider}                                                                                                                                                      from '@docusaurus/plugin-content-docs/client';
-import {useLocation}                                                                                                                                                              from '@docusaurus/router';
-import {HtmlClassNameProvider}                                                                                                                                                    from '@docusaurus/theme-common';
-import Editor                                                                                                                                                                     from '@monaco-editor/react';
-import {AlertIcon, ArrowLeftIcon, CheckIcon, FileDirectoryFillIcon, FileIcon, GearIcon, GlobeIcon, HomeIcon, HourglassIcon, ListUnorderedIcon, MarkGithubIcon, PlayIcon, TagIcon} from '@primer/octicons-react';
-import DocRootLayout                                                                                                                                                              from '@theme/DocRoot/Layout';
-import Layout                                                                                                                                                                     from '@theme/Layout';
-import {normalizeRepoUrl}                                                                                                                                                         from '@yarnpkg/monorepo/packages/plugin-git/sources/utils/normalizeRepoUrl';
-import clsx                                                                                                                                                                       from 'clsx';
-import gitUrlParse                                                                                                                                                                from 'git-url-parse';
-import Select, {MenuListProps}                                                                                                                                                    from 'react-select';
-import {FixedSizeList}                                                                                                                                                            from 'react-window';
-import React, {Suspense, useReducer}                                                                                                                                              from 'react';
-import semver                                                                                                                                                                     from 'semver';
-import {useLocalStorage}                                                                                                                                                          from 'usehooks-ts';
+import BrowserOnly                                                                                                                                                      from '@docusaurus/BrowserOnly';
+import {DocsSidebarProvider}                                                                                                                                            from '@docusaurus/plugin-content-docs/client';
+import {useLocation}                                                                                                                                                    from '@docusaurus/router';
+import {HtmlClassNameProvider}                                                                                                                                          from '@docusaurus/theme-common';
+import Editor                                                                                                                                                           from '@monaco-editor/react';
+import {AlertIcon, ArrowLeftIcon, CheckIcon, FileDirectoryFillIcon, FileIcon, GearIcon, GlobeIcon, HomeIcon, HourglassIcon, ListUnorderedIcon, MarkGithubIcon, TagIcon} from '@primer/octicons-react';
+import DocRootLayout                                                                                                                                                    from '@theme/DocRoot/Layout';
+import Layout                                                                                                                                                           from '@theme/Layout';
+import {normalizeRepoUrl}                                                                                                                                               from '@yarnpkg/monorepo/packages/plugin-git/sources/utils/normalizeRepoUrl';
+import clsx                                                                                                                                                             from 'clsx';
+import gitUrlParse                                                                                                                                                      from 'git-url-parse';
+import Select, {MenuListProps}                                                                                                                                          from 'react-select';
+import {FixedSizeList}                                                                                                                                                  from 'react-window';
+import React, {Suspense, useReducer}                                                                                                                                    from 'react';
+import semver                                                                                                                                                           from 'semver';
+import {useLocalStorage}                                                                                                                                                from 'usehooks-ts';
 
-import {usePackageInfo, useReleaseFile, useReleaseInfo, useReleaseReadme, useResolvedVersion}                                                                                     from '../lib/npmTools';
-import {Check, checks}                                                                                                                                                            from '../lib/packageChecks';
+import {usePackageInfo, useReleaseFile, useReleaseInfo, useReleaseReadme, useResolvedVersion}                                                                           from '../lib/npmTools';
+import {Check, checks}                                                                                                                                                  from '../lib/packageChecks';
 
-import styles                                                                                                                                                                     from './package.module.css';
+import styles                                                                                                                                                           from './package.module.css';
 
 const SidebarEntry = ({icon: Icon, name, extra}: {icon: React.FunctionComponent, name: string, extra?: string}) => (
   <div className={styles.sidebarEntry}>
@@ -125,12 +125,6 @@ function useReleaseSidebar({name, version}: {name: string, version: string}) {
       });
     }
   }
-
-  toolsSidebar.items.push({
-    type: `link`,
-    label: <SidebarEntry icon={PlayIcon} name={`Runkit`}/>,
-    href: `https://npm.runkit.com/${name}`,
-  });
 
   toolsSidebar.items.push({
     type: `html`,

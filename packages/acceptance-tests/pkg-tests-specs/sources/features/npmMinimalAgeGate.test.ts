@@ -1,4 +1,5 @@
-import {xfs, PortablePath} from '@yarnpkg/fslib';
+import {Filename, ppath, xfs, PortablePath} from '@yarnpkg/fslib';
+import {parseSyml}                          from '@yarnpkg/parsers';
 
 const {
   tests: {startPackageServer},
@@ -371,6 +372,158 @@ describe(`Features`, () => {
           await expect(source(`require('@scoped/release-date/package.json')`)).resolves.toMatchObject({
             name: `@scoped/release-date`,
             version: `1.1.0`,
+          });
+        }),
+      );
+    });
+    describe(`dist-tags`, () => {
+      test(
+        `it should not install a version that is newer than the minimum release age through a dist-tag other than latest`,
+        makeTemporaryEnv({
+          dependencies: {[`release-date-tags`]: `next`},
+        }, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({run, source}) => {
+          await run(`install`);
+
+          await expect(source(`require('release-date-tags/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `1.1.0`,
+          });
+        }),
+      );
+
+      test(
+        `it should fall back to an older prerelease when a prerelease dist-tag is newer than the minimum release age`,
+        makeTemporaryEnv({
+          dependencies: {[`release-date-tags`]: `beta`},
+        }, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({run, source}) => {
+          await run(`install`);
+
+          await expect(source(`require('release-date-tags/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `2.0.0-beta.1`,
+          });
+        }),
+      );
+
+      test(
+        `it should install the version a dist-tag points to when it is older than the minimum release age`,
+        makeTemporaryEnv({
+          dependencies: {[`release-date-tags`]: `stable`},
+        }, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({run, source}) => {
+          await run(`install`);
+
+          await expect(source(`require('release-date-tags/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `1.0.0`,
+          });
+        }),
+      );
+
+      test(
+        `it should fail when a dist-tag and all the lower versions are newer than the minimum release age`,
+        makeTemporaryEnv({
+          dependencies: {[`release-date-tags`]: `next`},
+        }, {
+          npmMinimalAgeGate: `30d`,
+        }, async ({run}) => {
+          await expect(run(`install`)).rejects.toThrowError(`The version for tag "next" is quarantined, and no lower version is available`);
+        }),
+      );
+
+      test(
+        `it should install the version a dist-tag points to when the package is preapproved`,
+        makeTemporaryEnv({
+          dependencies: {[`release-date-tags`]: `next`},
+        }, {
+          npmMinimalAgeGate: `1d`,
+          npmPreapprovedPackages: [`release-date-tags`],
+        }, async ({run, source}) => {
+          await run(`install`);
+
+          await expect(source(`require('release-date-tags/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `1.2.0`,
+          });
+        }),
+      );
+
+      test(
+        `it should apply the minimum release age to dist-tags used by transitive dependencies`,
+        makeTemporaryEnv({
+          dependencies: {[`release-date-tags-dependent`]: `1.0.0`},
+        }, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({path, run}) => {
+          await run(`install`);
+
+          const lockfile = parseSyml(await xfs.readFilePromise(ppath.join(path, Filename.lockfile), `utf8`));
+          expect(lockfile[`release-date-tags@npm:next`]).toMatchObject({
+            resolution: `release-date-tags@npm:1.1.0`,
+          });
+        }),
+      );
+
+      test(
+        `it should apply the minimum release age to aliased dist-tags`,
+        makeTemporaryEnv({
+          dependencies: {[`foo`]: `npm:release-date-tags@next`},
+        }, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({run, source}) => {
+          await run(`install`);
+
+          await expect(source(`require('foo/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `1.1.0`,
+          });
+        }),
+      );
+
+      test(
+        `yarn add --fixed should not install a version that is newer than the minimum release age through a dist-tag`,
+        makeTemporaryEnv({}, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({path, run, source}) => {
+          await run(`add`, `--fixed`, `release-date-tags@next`);
+
+          await expect(xfs.readJsonPromise(ppath.join(path, Filename.manifest))).resolves.toMatchObject({
+            dependencies: {[`release-date-tags`]: `next`},
+          });
+
+          await expect(source(`require('release-date-tags/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `1.1.0`,
+          });
+        }),
+      );
+
+      test(
+        `yarn add --fixed --no-time-gate should install the version a dist-tag points to`,
+        makeTemporaryEnv({}, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({run, source}) => {
+          await run(`add`, `--fixed`, `--no-time-gate`, `release-date-tags@next`);
+
+          await expect(source(`require('release-date-tags/package.json')`)).resolves.toMatchObject({
+            name: `release-date-tags`,
+            version: `1.2.0`,
+          });
+        }),
+      );
+
+      test(
+        `yarn dlx should not run a version that is newer than the minimum release age through a dist-tag`,
+        makeTemporaryEnv({}, {
+          npmMinimalAgeGate: `1d`,
+        }, async ({run}) => {
+          await expect(run(`dlx`, `-q`, `release-date-tags@next`)).resolves.toMatchObject({
+            stdout: `1.1.0\n`,
           });
         }),
       );

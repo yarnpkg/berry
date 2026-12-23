@@ -533,6 +533,10 @@ const populateNodeModulesTree = (pnp: PnpApi, hoistedTree: HoisterResult, option
         ? [scope, name]
         : [name];
 
+      // Names such as `..` would make us write outside of node_modules
+      if (!packageNameParts.every(part => structUtils.isValidIdentPart(part)))
+        throw new Error(`Assertion failed: Invalid package name (${dep.name})`);
+
       const nodeModulesDirPath = ppath.join(locationPrefix, NODE_MODULES);
       const nodeModulesLocation = ppath.join(nodeModulesDirPath, ...packageNameParts);
 

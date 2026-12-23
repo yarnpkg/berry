@@ -79,6 +79,27 @@ describe(`NodeFS`, () => {
       await expect(nodeFs.readFilePromise(destination, `utf8`)).resolves.toStrictEqual(sourceContent);
     });
 
+    const ifNotWin32It = process.platform !== `win32`
+      ? it
+      : it.skip;
+
+    ifNotWin32It(`shouldn't change the permissions of the symlink targets`, async () => {
+      await xfs.mktempPromise(async dir => {
+        const target = `${dir}/target` as PortablePath;
+        await nodeFs.writeFilePromise(target, `secret`, {mode: 0o600});
+
+        const source = `${dir}/source` as PortablePath;
+        await nodeFs.mkdirPromise(source);
+        await nodeFs.symlinkPromise(target, `${source}/link` as PortablePath);
+
+        const destination = `${dir}/destination` as PortablePath;
+        await nodeFs.copyPromise(destination, source);
+
+        await expect(nodeFs.readlinkPromise(`${destination}/link` as PortablePath)).resolves.toEqual(target);
+        expect((await nodeFs.statPromise(target)).mode & 0o777).toEqual(0o600);
+      });
+    });
+
     it(`should support ftruncatePromise`, async () => {
       await xfs.mktempPromise(async dir => {
         const p = `${dir}/foo.txt` as PortablePath;

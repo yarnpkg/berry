@@ -67,6 +67,8 @@ export type PackageRunDriver = (
 
 export enum RequestType {
   Login = `login`,
+  WebLoginInit = `webLoginInit`,
+  WebLoginCheck = `webLoginCheck`,
   PackageInfo = `packageInfo`,
   PackageTarball = `packageTarball`,
   PackageVersion = `packageVersion`,
@@ -84,6 +86,13 @@ export type Request = {
   registry?: string;
   type: RequestType.Login;
   username: string;
+} | {
+  registry?: string;
+  type: RequestType.WebLoginInit;
+} | {
+  registry?: string;
+  type: RequestType.WebLoginCheck;
+  session: string;
 } | {
   registry?: string;
   type: RequestType.PackageInfo;
@@ -225,6 +234,14 @@ const RELEASE_DATE_PACKAGES: Record<string, Record<string, number | string>> = {
     "1.1.1": new Date().toISOString(),
     "1.1.2": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
   },
+  // The `next` and `beta` dist-tags point to versions that were just published
+  "release-date-tags": {
+    "1.0.0": new Date(new Date().getTime() - /* 10 days */ 1000 * 60 * 60 * 24 * 10).toISOString(),
+    "1.1.0": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
+    "1.2.0": new Date().toISOString(),
+    "2.0.0-beta.1": new Date(new Date().getTime() - /* 5 days */ 1000 * 60 * 60 * 24 * 5).toISOString(),
+    "2.0.0-beta.2": new Date().toISOString(),
+  },
 };
 
 export const validLogins = {
@@ -233,6 +250,12 @@ export const validLogins = {
   otpUser: new Login(`otp-user`, {otp: true}),
   otpUserWithNotice: new Login(`otp-user-with-notice`, {otp: true, notice: true}),
 } as const;
+
+// Sent with every response of the web login flow, so that tests can check
+// that a notice repeated by the registry is only printed once.
+export const webLoginNotice = `Check that your browser shows the code 123456 (see https://example.org/web-login)`;
+
+const webLoginChecks = new Map<string, number>();
 
 let whitelist = new Map();
 let recording: Array<Request> | null = null;
@@ -355,6 +378,7 @@ export const getPackageArchiveHash = async (
 export const getPackageHttpArchivePath = async (
   name: string,
   version: string,
+  {type = `http`}: {type?: `http` | `https`} = {},
 ): Promise<string> => {
   const packageEntry = await getPackageEntry(name);
   if (!packageEntry)
@@ -366,7 +390,8 @@ export const getPackageHttpArchivePath = async (
 
   const localName = name.replace(/^@[^/]+\//, ``);
 
-  const serverUrl = await startPackageServer();
+  // Like real registries, each server serves the archives from its own origin
+  const serverUrl = await startPackageServer({type});
   const archiveUrl = `${serverUrl}/${name}/-/${localName}-${version}.tgz`;
 
   return archiveUrl;
@@ -478,8 +503,8 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
                   dist: {
                     shasum: await getPackageArchiveHash(name, version),
                     tarball: (localName === `unconventional-tarball` || localName === `private-unconventional-tarball`)
-                      ? (await getPackageHttpArchivePath(name, version)).replace(`/-/`, `/tralala/`)
-                      : await getPackageHttpArchivePath(name, version),
+                      ? (await getPackageHttpArchivePath(name, version, {type})).replace(`/-/`, `/tralala/`)
+                      : await getPackageHttpArchivePath(name, version, {type}),
                   },
                 }),
               };
@@ -529,8 +554,8 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
         dist: {
           shasum: await getPackageArchiveHash(name, version),
           tarball: (localName === `unconventional-tarball` || localName === `private-unconventional-tarball`)
-            ? (await getPackageHttpArchivePath(name, version)).replace(`/-/`, `/tralala/`)
-            : await getPackageHttpArchivePath(name, version),
+            ? (await getPackageHttpArchivePath(name, version, {type})).replace(`/-/`, `/tralala/`)
+            : await getPackageHttpArchivePath(name, version, {type}),
         },
       }));
 
@@ -616,6 +641,60 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
 
         return response.end(data);
       });
+    },
+
+    async [RequestType.WebLoginInit](parsedRequest, request, response) {
+      if (parsedRequest.type !== RequestType.WebLoginInit)
+        throw new Error(`Assertion failed: Invalid request type`);
+
+      const session = `${webLoginChecks.size + 1}`;
+      webLoginChecks.set(session, 0);
+
+      const serverUrl = `${type}://${request.headers.host}`;
+
+      const data = JSON.stringify({
+        loginUrl: `${serverUrl}/-/v1/login/browser/${session}`,
+        doneUrl: `${serverUrl}/-/v1/login/done/${session}`,
+      });
+
+      response.writeHead(200, {
+        [`Content-Type`]: `application/json`,
+        [`npm-notice`]: webLoginNotice,
+      });
+
+      response.end(data);
+    },
+
+    async [RequestType.WebLoginCheck](parsedRequest, request, response) {
+      if (parsedRequest.type !== RequestType.WebLoginCheck)
+        throw new Error(`Assertion failed: Invalid request type`);
+
+      const checks = webLoginChecks.get(parsedRequest.session);
+      if (typeof checks === `undefined`) {
+        processError(response, 404, `Unknown web login session`);
+        return;
+      }
+
+      webLoginChecks.set(parsedRequest.session, checks + 1);
+
+      // The first check always pretends that the user is still in their browser
+      if (checks === 0) {
+        response.writeHead(202, {
+          [`Content-Type`]: `application/json`,
+          [`npm-notice`]: webLoginNotice,
+          [`retry-after`]: `0`,
+        });
+
+        response.end(JSON.stringify({}));
+        return;
+      }
+
+      response.writeHead(200, {
+        [`Content-Type`]: `application/json`,
+        [`npm-notice`]: webLoginNotice,
+      });
+
+      response.end(JSON.stringify({token: validLogins.fooUser.npmAuthToken}));
     },
 
     async [RequestType.Repository](parsedRequest, request, response) {
@@ -830,6 +909,17 @@ export const startPackageServer = ({type}: {type: keyof typeof packageServerUrls
           ...registry,
           type: RequestType.Login,
           username,
+        };
+      } else if (url === `/-/v1/login` && method === `POST`) {
+        return {
+          ...registry,
+          type: RequestType.WebLoginInit,
+        };
+      } else if ((match = url.match(/^\/-\/v1\/login\/done\/([^/]+)$/)) && method === `GET`) {
+        return {
+          ...registry,
+          type: RequestType.WebLoginCheck,
+          session: match[1],
         };
       } else if (url === `/-/whoami`) {
         return {

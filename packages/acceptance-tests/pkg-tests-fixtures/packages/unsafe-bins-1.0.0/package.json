@@ -1,0 +1,12 @@
+{
+    "name": "unsafe-bins",
+    "version": "1.0.0",
+    "bin": {
+        "unsafe-bins": "./cli.js",
+        ".": "./cli.js",
+        "..": "./cli.js",
+        "..\\..\\..\\unsafe-bins-pwn": "./cli.js",
+        "@unsafe\\..\\..\\..\\pwn/foo": "./cli.js",
+        "unsafe:bins": "./cli.js"
+    }
+}

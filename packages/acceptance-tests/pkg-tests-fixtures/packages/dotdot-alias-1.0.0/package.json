@@ -1,0 +1,7 @@
+{
+    "name": "dotdot-alias",
+    "version": "1.0.0",
+    "dependencies": {
+        "..": "npm:no-deps@1.0.0"
+    }
+}
