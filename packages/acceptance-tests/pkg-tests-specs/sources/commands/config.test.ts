@@ -73,6 +73,18 @@ const options = {
 
 describe(`Commands`, () => {
   describe(`config`, () => {
+    test(`it should display native paths without escaping their separators`, makeTemporaryEnv({}, async ({path, run}) => {
+      const cacheFolder = npath.fromPortablePath(ppath.join(path, `cache folder`));
+      const {stdout} = await run(`config`, `cacheFolder`, {env: {YARN_CACHE_FOLDER: cacheFolder}});
+      expect(stdout).toContain(`Value: ${cacheFolder}\n`);
+    }));
+
+    test(`it should preserve native paths in JSON output`, makeTemporaryEnv({}, async ({path, run}) => {
+      const cacheFolder = npath.fromPortablePath(ppath.join(path, `cache folder`));
+      const {stdout} = await run(`config`, `--json`, `cacheFolder`, {env: {YARN_CACHE_FOLDER: cacheFolder}});
+      expect(JSON.parse(stdout).effective).toBe(cacheFolder);
+    }));
+
     for (const [environmentDescription, environment] of Object.entries(environments)) {
       for (const [optionDescription, {flags}] of Object.entries(options)) {
         test(`test (${environmentDescription} / ${optionDescription})`, makeTemporaryEnv({}, async ({path, run, source}) => {
