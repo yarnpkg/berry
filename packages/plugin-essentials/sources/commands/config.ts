@@ -1,8 +1,8 @@
-import {BaseCommand}                                                                                from '@yarnpkg/cli';
-import {Configuration, MessageName, StreamReport, formatUtils, reportOptionDeprecations, treeUtils} from '@yarnpkg/core';
-import {npath}                                                                                      from '@yarnpkg/fslib';
-import {Command, Option, Usage}                                                                     from 'clipanion';
-import {inspect}                                                                                    from 'util';
+import {BaseCommand}                                                                                              from '@yarnpkg/cli';
+import {Configuration, MessageName, SettingsType, StreamReport, formatUtils, reportOptionDeprecations, treeUtils} from '@yarnpkg/core';
+import {npath}                                                                                                    from '@yarnpkg/fslib';
+import {Command, Option, Usage}                                                                                   from 'clipanion';
+import {inspect}                                                                                                  from 'util';
 
 // eslint-disable-next-line arca/no-default-export
 export default class ConfigCommand extends BaseCommand {
@@ -111,7 +111,8 @@ export default class ConfigCommand extends BaseCommand {
 
           const setting = configuration.settings.get(name)!;
           const source = configuration.sources.get(name) ?? `<default>`;
-          const value = configuration.getSpecial(name, {hideSecrets: true, getNativePaths: true});
+          const isPath = setting.type === SettingsType.ABSOLUTE_PATH && !setting.isArray;
+          const value = configuration.getSpecial(name, {hideSecrets: true, getNativePaths: !isPath});
 
           const fields: treeUtils.TreeMap = {
             Description: {
@@ -149,7 +150,9 @@ export default class ConfigCommand extends BaseCommand {
           } else {
             fields.Value = {
               label: `Value`,
-              value: formatUtils.tuple(formatUtils.Type.NO_HINT, inspect(value, inspectConfig)),
+              value: isPath && typeof value === `string`
+                ? formatUtils.tuple(formatUtils.Type.PATH, value)
+                : formatUtils.tuple(formatUtils.Type.NO_HINT, inspect(value, inspectConfig)),
             };
           }
         }
