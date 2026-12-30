@@ -4,7 +4,7 @@ import {parseSyml}                                 from '@yarnpkg/parsers';
 
 
 const {
-  exec: {execFile},
+  exec: {execFile, execPromise},
   fs: {writeFile, writeJson, FsLinkType, determineLinkType},
   tests: {testIf},
 } = require(`pkg-tests-core`);
@@ -321,6 +321,37 @@ describe(`Node_Modules`, () => {
           cwd: path,
         })).resolves.toMatchObject({
           stdout: `--enable-source-maps\n`,
+        });
+      },
+    ),
+  );
+
+  testIf(() => process.platform === `win32`,
+    `should generate .bin .cmd shims that survive quoted PATH invocation (npx on npm >= 11.21.3)`,
+    makeTemporaryEnv(
+      {
+        dependencies: {
+          [`has-bin-entries`]: `1.0.0`,
+        },
+      },
+      {
+        nodeLinker: `node-modules`,
+      },
+      async ({path, run}) => {
+        await run(`install`);
+
+        await xfs.mktempPromise(async otherDir => {
+          const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === `path`) ?? `PATH`;
+          const env: NodeJS.ProcessEnv = {
+            ...process.env,
+            [pathKey]: `${npath.fromPortablePath(ppath.join(path, `node_modules/.bin` as PortablePath))};${process.env[pathKey] ?? ``}`,
+          };
+
+          const {stdout} = await execPromise(`^"has-bin-entries^" foo`, {
+            cwd: npath.fromPortablePath(otherDir),
+            env,
+          });
+          expect(stdout.trim()).toBe(`foo`);
         });
       },
     ),

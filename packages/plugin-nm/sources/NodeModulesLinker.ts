@@ -15,6 +15,8 @@ import {UsageError}                                                         from
 import crypto                                                               from 'crypto';
 import fs                                                                   from 'fs';
 
+import {createWindowsCmdShim}                                               from './cmdShimUtils';
+
 const STATE_FILE_VERSION = 1;
 const NODE_MODULES = `node_modules` as Filename;
 const DOT_BIN = `.bin` as Filename;
@@ -1556,9 +1558,7 @@ async function persistBinSymlinks(previousBinSymlinks: BinSymlinkMap, binSymlink
         continue;
 
       if (process.platform === `win32`) {
-        // Loaded on demand: cmd-shim loads graceful-fs, which patches `process.cwd` and `fs.close` on import
-        const {default: cmdShim} = await import(`@zkochan/cmd-shim`);
-        await cmdShim(npath.fromPortablePath(target), npath.fromPortablePath(symlinkPath), {createPwshFile: false});
+        await createWindowsCmdShim(target, symlinkPath);
       } else {
         await xfs.removePromise(symlinkPath);
         await symlinkPromise(target, symlinkPath, windowsLinkType);
