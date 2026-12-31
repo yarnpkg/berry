@@ -1074,4 +1074,10 @@ export const packageExtensions: Array<[string, PackageExtensionData]> = [
       typescript: optionalPeerDep,
     },
   }],
+  // https://github.com/rjsf-team/react-jsonschema-form/pull/5688
+  [`@rjsf/utils@<7.0.0-0`, {
+    dependencies: {
+      [`@types/json-schema`]: `^7.0.0`,
+    },
+  }],
 ];
