@@ -1074,4 +1074,24 @@ export const packageExtensions: Array<[string, PackageExtensionData]> = [
       typescript: optionalPeerDep,
     },
   }],
+  // https://github.com/swagger-api/swagger-ui/pull/11097
+  [`swagger-ui@^5.28.0`, {
+    dependencies: {
+      [`to-buffer`]: `^1.2.0`,
+    },
+  }],
+  [`swagger-ui-react@^5.28.0`, {
+    dependencies: {
+      [`to-buffer`]: `^1.2.0`,
+    },
+  }],
+  // https://github.com/swaggerexpert/json-pointer/pull/186
+  [`@swaggerexpert/json-pointer@^2.0.0`, {
+    peerDependencies: {
+      [`@swagger-api/apidom-core`]: `^1.0.0`,
+    },
+    peerDependenciesMeta: {
+      [`@swagger-api/apidom-core`]: optionalPeerDep,
+    },
+  }],
 ];
